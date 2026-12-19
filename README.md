@@ -1,30 +1,13 @@
-# AR Guardian of Nature – Fase 1 (WebXR)
+# AR Guardian of Nature – Jelajah
 
-## Isi
-- `index.html`, `app.js` – game (three.js 0.187, sudah ikut di folder `lib/`, tidak perlu internet setelah dibuka sekali)
-- `sw.js` – menyimpan file di HP supaya bisa dibuka lagi tanpa internet
-- Fitur: kamera AR, deteksi lantai (lingkaran hijau = area main ±90 cm), Desa Alam mini yang menempel di lantai (anchor), Guardian + joystick, uji coba pungut 6 sampah, tombol "Pindahkan Desa", Mode Pratinjau tanpa kamera.
+Game edukasi PAI-BP (Kelas VI) gaya "jalan lalu temukan misi". Buka di Chrome Android:
+https://aduy14-stack.github.io/ar-guardian-of-nature/
 
-## Syarat HP
-- Android dengan dukungan ARCore, **Google Chrome** terbaru, dan **Google Play Services for AR** terpasang.
-- Dibuka lewat alamat **https://** (tidak bisa dari file langsung).
-- iPhone: Safari belum mendukung WebXR AR → hanya Mode Pratinjau.
+- **Main dengan GPS**: berjalan di halaman sekolah/rumah; 3 misi ❗ per level + sampah ♻️ muncul di dalam area bermain (15/30/50 m dari Pos).
+- **Mode Kelas**: tanpa GPS, ketuk peta untuk menggerakkan Guardian (cocok untuk di dalam kelas).
+- Dekati misi → "Lihat dengan kamera" (opsional) → pilih tindakan yang berakhlak → pelajaran, keamanan, diskusi.
+- 5 level × 3 tantangan, lencana, poin; progres tersimpan di HP (localStorage). Lokasi tidak dikirim ke mana pun.
+- Keamanan: janji sebelum main, peringatan keluar area, peringatan terlalu cepat, pengingat "lihat sekitar".
 
-## Cara uji di HP
-1. Buka link https di Chrome Android.
-2. Tekan **Mulai AR**, izinkan kamera.
-3. Arahkan ke lantai, gerakkan HP pelan sampai muncul lingkaran.
-4. Ketuk layar → desa muncul. Jalan mengelilingi desa: desa harus tetap di tempat.
-5. Gerakkan Guardian dengan joystick, pungut semua sampah.
-
-## Yang perlu dicek (kirim hasilnya)
-- Lantai cepat terdeteksi? Desa diam di tempat saat kamu berjalan?
-- Ukuran desa pas? Joystick enak? Ada pesan error?
-- Tambahkan `?debug` di akhir link untuk melihat info teknis.
-
-## Status uji
-- Diuji: Mode Pratinjau di Chrome desktop (headless) – tampilan, joystick, tabrakan, pungut sampah OK, tanpa error.
-- BELUM diuji: mode AR di HP sungguhan (tidak ada HP di lingkungan build).
-
-## Nanti → APK
-Setelah matang: bungkus jadi APK dengan Trusted Web Activity (Bubblewrap). TWA menjalankan Chrome asli, jadi WebXR tetap jalan. (Capacitor/WebView biasa TIDAK mendukung WebXR.)
+Versi lama (AR lantai, Fase 1): `fase1-ar/`.
+APK nanti: bungkus dengan Trusted Web Activity (Bubblewrap).

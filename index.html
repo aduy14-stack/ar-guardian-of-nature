@@ -4,78 +4,79 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1f6b3a">
-<title>AR Guardian of Nature – Fase 1 (WebXR)</title>
+<title>AR Guardian of Nature – Jelajah</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<style>
-  :root { --hijau:#1f6b3a; --hijau2:#3fa45f; --krem:#fff8e7; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body { margin:0; height:100%; overflow:hidden; background:#cfe9d6; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:#163; }
-  canvas { display:block; position:fixed; inset:0; touch-action:none; }
-  #ui { position:fixed; inset:0; pointer-events:none; z-index:5; }
-  #ui > * { pointer-events:auto; }
-  .hidden { display:none !important; }
-
-  /* Layar mulai */
-  #start { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:16px;
-           background:linear-gradient(160deg,#e8f6ea,#bfe3c8 60%,#9fd3ad); overflow:auto; }
-  .card { max-width:560px; width:100%; background:var(--krem); border-radius:20px; padding:22px 20px; box-shadow:0 10px 30px rgba(0,60,20,.2); }
-  .card h1 { margin:0 0 4px; font-size:26px; color:var(--hijau); }
-  .card .sub { margin:0 0 14px; color:#4a6; font-weight:600; }
-  .card p { line-height:1.45; margin:8px 0; }
-  .btn { display:block; width:100%; border:0; border-radius:14px; padding:14px 16px; font-size:18px; font-weight:700; cursor:pointer; margin-top:10px; }
-  .btn.utama { background:var(--hijau2); color:#fff; }
-  .btn.utama:disabled { background:#9bb; cursor:not-allowed; }
-  .btn.kedua { background:#e3efe5; color:var(--hijau); }
-  #support { margin-top:12px; padding:10px 12px; border-radius:12px; font-size:14px; background:#eef6ff; color:#234; }
-  #support.bad { background:#fff0e6; color:#7a3a00; }
-  ol.langkah { padding-left:20px; margin:8px 0; } ol.langkah li { margin:4px 0; }
-
-  /* HUD */
-  #hud { position:absolute; inset:0; pointer-events:none; }
-  #status { position:absolute; top:max(12px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%); max-width:92%;
-            background:rgba(10,40,20,.78); color:#fff; padding:10px 16px; border-radius:14px; font-size:16px; text-align:center; pointer-events:none; }
-  #skor { position:absolute; top:max(12px, env(safe-area-inset-top)); right:12px; background:rgba(255,248,231,.92); color:var(--hijau);
-          padding:8px 12px; border-radius:12px; font-weight:800; font-size:15px; pointer-events:none; }
-  #tombol { position:absolute; right:12px; bottom:max(16px, env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:8px; pointer-events:auto; }
-  #tombol button { border:0; border-radius:12px; padding:10px 14px; font-size:15px; font-weight:700; background:rgba(255,248,231,.95); color:var(--hijau); }
-  #joy { position:absolute; left:18px; bottom:max(22px, env(safe-area-inset-bottom)); width:140px; height:140px; border-radius:50%;
-         background:rgba(255,255,255,.25); border:3px solid rgba(255,255,255,.7); pointer-events:auto; touch-action:none; }
-  #knob { position:absolute; left:50%; top:50%; width:60px; height:60px; margin:-30px 0 0 -30px; border-radius:50%;
-          background:rgba(63,164,95,.9); border:3px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,.3); }
-  #debug { position:absolute; left:8px; top:60px; font:11px monospace; color:#fff; background:rgba(0,0,0,.4); padding:4px 6px; border-radius:6px; pointer-events:none; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="ui">
-  <div id="start">
-    <div class="card">
-      <h1>🌳 AR Guardian of Nature</h1>
-      <div class="sub">Fase 1 · Desa Alam di lantai kamarmu</div>
-      <p>Arahkan kamera ke lantai, taruh <b>Desa Alam</b> mini, lalu gerakkan <b>Guardian</b> dengan joystick untuk memungut sampah.</p>
-      <ol class="langkah">
-        <li>Berdiri di ruangan yang terang, lantai cukup luas (± 1 × 1 meter).</li>
-        <li>Tekan <b>Mulai AR</b>, izinkan kamera.</li>
-        <li>Gerakkan HP pelan ke kiri–kanan sampai muncul lingkaran di lantai.</li>
-        <li>Ketuk layar untuk menaruh desa.</li>
-      </ol>
-      <button id="btnAR" class="btn utama" disabled>Memeriksa dukungan AR…</button>
-      <button id="btnPreview" class="btn kedua">Mode Pratinjau (tanpa kamera)</button>
-      <div id="support">Memeriksa…</div>
-    </div>
-  </div>
+<canvas id="map"></canvas>
 
-  <div id="hud" class="hidden">
-    <div id="status">…</div>
-    <div id="skor" class="hidden">🗑️ 0/0</div>
-    <div id="joy" class="hidden"><div id="knob"></div></div>
-    <div id="tombol">
-      <button id="btnPindah" class="hidden">📍 Pindahkan Desa</button>
-      <button id="btnKeluar">✖ Keluar</button>
-    </div>
-    <div id="debug" class="hidden"></div>
+<!-- HUD peta -->
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div id="lvlBox"><span id="lvlIcon">🐾</span><div><b id="lvlName">Level</b><div id="lvlProg">0/3 misi</div></div></div>
+    <div id="pts">⭐ 0</div>
+  </div>
+  <div id="gpsInfo"></div>
+  <div id="toast" class="hidden"></div>
+  <div id="safetyBanner" class="hidden">👀 Lihat sekitar, bukan layar! Berhenti dulu sebelum melihat HP.</div>
+  <div id="bottombar">
+    <button id="btnBadges">🎒 Lencana</button>
+    <button id="btnCenter" class="hidden">🎯</button>
+    <button id="btnMenu">⚙️ Menu</button>
   </div>
 </div>
-<script type="module" src="app.js"></script>
+
+<!-- Peringatan keluar area -->
+<div id="outArea" class="overlay hidden">
+  <div class="big">⛔</div>
+  <h2>Kamu keluar area bermain!</h2>
+  <p>Berhenti dan kembalilah ke dalam lingkaran kuning. Misi hanya muncul di dalam area.</p>
+  <p id="outDist"></p>
+</div>
+
+<!-- Terlalu cepat -->
+<div id="tooFast" class="overlay small hidden">
+  <div class="big">🚶</div>
+  <h2>Pelan-pelan saja!</h2>
+  <p>Berjalanlah, jangan berlari. Misi tidak bisa dibuka saat kamu bergerak cepat.</p>
+</div>
+
+<!-- Layar-layar -->
+<div id="screen" class="hidden"><div class="panel" id="panel"></div></div>
+
+<video id="cam" playsinline muted class="hidden"></video>
+
+<div id="start" class="page">
+  <div class="card">
+    <h1>🌳 AR Guardian of Nature</h1>
+    <div class="sub">Jelajah · Temukan misi kebaikan di sekitarmu</div>
+    <p>Berjalanlah di halaman sekolah atau rumah. Misi akan muncul di peta. Dekati, temukan, lalu tunjukkan akhlak terbaikmu kepada hewan, tumbuhan, air, dan sesama!</p>
+
+    <div class="janji">
+      <b>Janji Penjaga Alam 🤝</b>
+      <label><input type="checkbox" class="pledge"> Aku bermain bersama atau diawasi orang dewasa.</label>
+      <label><input type="checkbox" class="pledge"> Aku berhenti berjalan sebelum melihat layar.</label>
+      <label><input type="checkbox" class="pledge"> Aku tetap di dalam area sekolah/rumah, jauh dari jalan raya, kolam, dan tangga.</label>
+    </div>
+
+    <div class="pilih">
+      <b>Luas area bermain</b>
+      <div class="seg" id="areaSeg">
+        <button data-r="15">Rumah<br><small>15 m</small></button>
+        <button data-r="30" class="on">Halaman<br><small>30 m</small></button>
+        <button data-r="50">Lapangan<br><small>50 m</small></button>
+      </div>
+    </div>
+
+    <button id="btnGPS" class="btn utama" disabled>📍 Main dengan GPS (jalan sungguhan)</button>
+    <button id="btnDemo" class="btn kedua" disabled>🏫 Mode Kelas (tanpa GPS)</button>
+    <p class="note" id="startNote">Centang ketiga janji di atas untuk mulai.</p>
+    <p class="note">Lokasimu hanya dipakai di HP ini dan tidak dikirim ke mana pun.</p>
+  </div>
+</div>
+
+<script type="module" src="go.js"></script>
 </body>
 </html>
