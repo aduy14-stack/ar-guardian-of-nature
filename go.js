@@ -27,6 +27,8 @@ const S = {
   heading: 0, watchId: null, lastFixT: 0, lastRaw: null,
   out: false, modal: false, camStream: null,
   pulse: 0, lastSafety: 0, walkPhase: 0,
+  view: 'ar',             // 'ar' (kamera) | 'map' (peta penuh)
+  camOn: false, yaw: 0, pitch: 0, hasCompass: false, absCompass: false, maju: false, objs: [],
 };
 const R = () => save.radius;
 
@@ -49,14 +51,17 @@ for (const b of document.querySelectorAll('#areaSeg button')) {
 $('btnGPS').addEventListener('click', () => startGame('gps'));
 $('btnDemo').addEventListener('click', () => startGame('demo'));
 
-function startGame(mode) {
+async function startGame(mode) {
   S.mode = mode;
+  S.view = 'ar';
+  requestOrientation();
+  startCam(); // kamera menyala sejak awal (tidak ditunggu)
   $('start').classList.add('hidden');
   $('hud').classList.remove('hidden');
   resize();
   if (mode === 'demo') {
     S.P = { x: 0, y: -R() * 0.15 }; S.hasFix = true; S.acc = 0;
-    $('gpsInfo').textContent = '🏫 Mode Kelas: ketuk peta untuk berjalan';
+    $('gpsInfo').textContent = '🏫 Mode Kelas: putar badan, tahan tombol Maju';
     ensureSpawns();
   } else {
     S.hasFix = false;
@@ -64,6 +69,7 @@ function startGame(mode) {
     startGPS();
   }
   updateHUD();
+  setView('ar');
   maybeLevelIntro();
 }
 
@@ -176,18 +182,17 @@ function showPanel(html, opts = {}) {
   S.modal = true;
   $('panel').innerHTML = html;
   $('screen').classList.remove('hidden');
-  $('screen').classList.toggle('cam', !!opts.cam);
+  $('screen').classList.toggle('cam', S.camOn && S.view === 'ar');
   $('panel').scrollTop = 0;
 }
 function closePanel() {
   S.modal = false;
   $('screen').classList.add('hidden');
-  stopCam();
 }
 function stopCam() {
   if (S.camStream) { S.camStream.getTracks().forEach(t => t.stop()); S.camStream = null; }
+  S.camOn = false;
   $('cam').classList.add('hidden');
-  $('screen').classList.remove('cam');
 }
 async function startCam() {
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -202,9 +207,10 @@ async function startCam() {
       S.camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); // kamera apa saja
     }
     const v = $('cam'); v.srcObject = S.camStream;
-    v.classList.remove('hidden');
+    v.classList.toggle('hidden', S.view !== 'ar');
     await v.play().catch(() => {});
-    $('screen').classList.add('cam');
+    S.camOn = true;
+    S.camStream.getVideoTracks()[0].addEventListener('ended', () => { S.camOn = false; $('cam').classList.add('hidden'); });
     return true;
   } catch (e) {
     stopCam();
@@ -216,7 +222,7 @@ async function startCam() {
     return false;
   }
 }
-function camFail(msg) { toast('📷 ' + msg + ' Misi tetap bisa dikerjakan tanpa kamera.', 6000); }
+function camFail(msg) { toast('📷 ' + msg + ' Game tetap jalan dengan latar gambar.', 7000); }
 
 function maybeLevelIntro() {
   if (save.level >= LEVELS.length) { showFinal(); return; }
@@ -235,25 +241,16 @@ function maybeLevelIntro() {
 // Temukan misi
 function openEncounter(m) {
   const c = challengeById(m.id);
-  const render = (cam) => {
-    showPanel(`${cam ? '<div class="camhint">Ketuk ' + c.icon + ' untuk membantu!</div>' : ''}
-      <div class="found"><span class="itm tap" id="itm">${c.icon}</span></div>
-      <h2>Kamu menemukan: ${c.name}!</h2>
-      <p>Ada yang membutuhkan bantuan Penjaga Alam di sini.</p>
-      <div class="row">
-        <button class="btn kedua" id="camBtn">${cam ? '🗺️ Tutup kamera' : '📷 Lihat dengan kamera'}</button>
-        <button class="btn utama" id="help">Bantu sekarang ➜</button>
-      </div>
-      <button class="btn kedua" id="later">Nanti saja</button>`, { cam });
-    $('help').onclick = () => { stopCam(); showChallenge(c); };
-    $('itm').onclick = () => { stopCam(); showChallenge(c); };
-    $('later').onclick = closePanel;
-    $('camBtn').onclick = async () => {
-      if (cam) { stopCam(); render(false); }
-      else if (await startCam()) render(true);
-    };
-  };
-  render(false);
+  showPanel(`<div class="found"><span class="itm tap" id="itm">${c.icon}</span></div>
+    <h2>Kamu menemukan: ${c.name}!</h2>
+    <p>Ada yang membutuhkan bantuan Penjaga Alam di sini. Berdiri diam dulu, lalu bantu ya.</p>
+    <div class="row">
+      <button class="btn kedua" id="later">Nanti saja</button>
+      <button class="btn utama" id="help">Bantu sekarang ➜</button>
+    </div>`);
+  $('help').onclick = () => showChallenge(c);
+  $('itm').onclick = () => showChallenge(c);
+  $('later').onclick = closePanel;
 }
 
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -354,7 +351,7 @@ function resetProgress() {
   ensureSpawns(); updateHUD();
 }
 function toStart() {
-  stopGPS(); S.mode = null; S.target = null;
+  stopGPS(); stopCam(); S.mode = null; S.target = null; S.maju = false;
   $('hud').classList.add('hidden'); $('outArea').classList.add('hidden'); $('tooFast').classList.add('hidden');
   $('start').classList.remove('hidden');
 }
@@ -480,6 +477,7 @@ function drawGuardian(x, y, t) {
 // ---------- Ketuk peta ----------
 canvas.addEventListener('pointerdown', (e) => {
   if (S.modal || !S.mode || !S.hasFix) return;
+  if (S.view === 'ar') { arTap(e); return; }
   const v = view();
   const p = { x: (e.clientX - v.cx) / v.ppm, y: -(e.clientY - v.cy) / v.ppm };
   const sp = spawn();
@@ -505,7 +503,7 @@ function loop(t) {
   const dt = lastT ? Math.min((t - lastT) / 1000, 0.1) : 0;
   lastT = t;
   if (S.mode) update(dt, t);
-  draw(t);
+  if (S.mode && S.view === 'ar') { drawAR(t); drawRadar(t); } else draw(t);
   requestAnimationFrame(loop);
 }
 function update(dt, t) {
@@ -519,6 +517,11 @@ function update(dt, t) {
       S.P.x += dx / d * step; S.P.y += dy / d * step;
       S.heading = Math.atan2(dx, dy); S.walking = true; S.walkPhase += dt * 10;
     } else S.target = null;
+  }
+  if (S.mode === 'demo' && S.maju && !S.modal) {
+    const step = 1.3 * Math.max(1, R() / 20) * dt;
+    S.P.x += Math.sin(S.yaw) * step; S.P.y += Math.cos(S.yaw) * step;
+    S.heading = S.yaw; S.walking = true; S.walkPhase += dt * 10; S.target = null;
   }
   if (S.mode === 'gps' && S.speed > 0.4) { S.walking = true; S.walkPhase += dt * 8; }
   if (!S.hasFix) return;
@@ -547,13 +550,207 @@ function update(dt, t) {
     for (const it of sp.items) {
       if (it.taken) continue;
       if (Math.hypot(it.x - S.P.x, it.y - S.P.y) <= reach() * 0.8) {
-        it.taken = true; save.items++; save.points += 10; persist(); updateHUD();
-        if (navigator.vibrate) navigator.vibrate(40);
-        toast(`♻️ ${ITEMS[it.k].name} dipungut! +10 ⭐`);
+        collectItem(it);
       }
     }
   }
 }
+
+// ---------- Arah HP (kompas) ----------
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+function requestOrientation() {
+  const DOE = window.DeviceOrientationEvent;
+  if (DOE && typeof DOE.requestPermission === 'function') DOE.requestPermission().catch(() => {}); // iPhone
+  if (S._oriOn) return;
+  S._oriOn = true;
+  if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', (e) => onOri(e, true));
+  addEventListener('deviceorientation', (e) => { if (!S.absCompass) onOri(e, !!e.absolute); });
+}
+function onOri(e, abs) {
+  if (e.alpha == null || e.beta == null || e.gamma == null) return;
+  const r = Math.PI / 180, a = e.alpha * r, b = e.beta * r, g = e.gamma * r;
+  const cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(b), sB = Math.sin(b), cG = Math.cos(g), sG = Math.sin(g);
+  // arah kamera belakang (sumbu -Z perangkat) dalam koordinat bumi (x timur, y utara, z atas)
+  const dx = -(cA * sG + cG * sA * sB), dy = -(sA * sG - cA * cG * sB), dz = -cB * cG;
+  let yaw = Math.atan2(dx, dy);
+  if (typeof e.webkitCompassHeading === 'number' && !abs) { yaw = e.webkitCompassHeading * r; abs = true; }
+  const pitch = Math.asin(Math.max(-1, Math.min(1, dz)));
+  if (abs) S.absCompass = true;
+  if (!S.hasCompass) { S.yaw = yaw; S.pitch = pitch; S.hasCompass = true; }
+  S.yaw = wrap(S.yaw + wrap(yaw - S.yaw) * 0.25);
+  S.pitch += (pitch - S.pitch) * 0.25;
+}
+
+// ---------- Tampilan kamera (AR) ----------
+const HFOV = 55 * Math.PI / 180;
+function setView(v) {
+  S.view = v;
+  $('cam').classList.toggle('hidden', !(v === 'ar' && S.camOn));
+  $('radar').classList.toggle('hidden', v !== 'ar');
+  $('compassInfo').classList.toggle('hidden', v !== 'ar');
+  $('btnMaju').classList.toggle('hidden', !(v === 'ar' && S.mode === 'demo'));
+  $('btnView').textContent = v === 'ar' ? '🗺️ Peta' : '📷 Kamera';
+  if (S.mode === 'demo') $('gpsInfo').textContent = v === 'ar' ? '🏫 Mode Kelas: putar badan, tahan tombol Maju' : '🏫 Mode Kelas: ketuk peta untuk berjalan';
+}
+$('btnView').onclick = () => setView(S.view === 'ar' ? 'map' : 'ar');
+$('radar').addEventListener('pointerdown', () => setView('map'));
+const maju = $('btnMaju');
+const majuOn = (e) => { e.preventDefault(); S.maju = true; maju.classList.add('on'); };
+const majuOff = () => { S.maju = false; maju.classList.remove('on'); };
+maju.addEventListener('pointerdown', majuOn);
+maju.addEventListener('pointerup', majuOff); maju.addEventListener('pointercancel', majuOff); maju.addEventListener('pointerleave', majuOff);
+maju.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// Geser layar untuk menoleh (bila HP tidak punya kompas, misalnya di laptop)
+let drag = null;
+function arTap(e) { drag = { x: e.clientX, y: e.clientY, yaw: S.yaw, moved: false }; }
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag || S.view !== 'ar') return;
+  const dx = e.clientX - drag.x;
+  if (Math.abs(dx) > 8) drag.moved = true;
+  if (drag.moved && !S.hasCompass) S.yaw = wrap(drag.yaw - dx / W * HFOV * 1.5);
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!drag || S.view !== 'ar') { drag = null; return; }
+  const d = drag; drag = null;
+  if (d.moved) return;
+  const hit = S.objs.slice().reverse().find(o => Math.hypot(o.x - e.clientX, o.y - e.clientY) < o.r);
+  if (!hit) return;
+  const dist = Math.hypot(hit.ref.x - S.P.x, hit.ref.y - S.P.y);
+  if (hit.type === 'item') {
+    if (dist <= reach() * 1.6) collectItem(hit.ref);
+    else toast(`${ITEMS[hit.ref.k].name} masih ${Math.round(dist)} m lagi.`);
+    return;
+  }
+  if (dist > reach()) { toast(`Masih ${Math.round(dist)} m lagi. Berjalanlah pelan ke sana.`); return; }
+  if (S.out) return;
+  if (S.mode === 'gps' && S.speed > 1.2) { toast('Berhenti dulu, baru buka misi.'); return; }
+  openEncounter(hit.ref);
+});
+
+function collectItem(it) {
+  if (it.taken) return;
+  it.taken = true; save.items++; save.points += 10; persist(); updateHUD();
+  if (navigator.vibrate) navigator.vibrate(40);
+  toast(`♻️ ${ITEMS[it.k].name} dipungut! +10 ⭐`);
+}
+
+function drawAR(t) {
+  ctx.clearRect(0, 0, W, H);
+  const vfov = 2 * Math.atan(Math.tan(HFOV / 2) * H / W);
+  const projY = (elev) => H / 2 - Math.tan(Math.max(-1.4, Math.min(1.4, elev - S.pitch))) / Math.tan(vfov / 2) * H / 2;
+  if (!S.camOn) { // latar cadangan bila kamera tidak ada
+    const hy = projY(0);
+    const g1 = ctx.createLinearGradient(0, 0, 0, Math.max(1, hy)); g1.addColorStop(0, '#7ec8f0'); g1.addColorStop(1, '#d7f0ff');
+    ctx.fillStyle = g1; ctx.fillRect(0, 0, W, Math.max(0, hy));
+    const g2 = ctx.createLinearGradient(0, hy, 0, H); g2.addColorStop(0, '#a5d99a'); g2.addColorStop(1, '#5fae62');
+    ctx.fillStyle = g2; ctx.fillRect(0, Math.max(0, hy), W, H);
+  }
+  S.objs = [];
+  const sp = spawn();
+  if (!sp || !S.hasFix) {
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(S.hasFix ? '' : 'Menunggu sinyal GPS…', W / 2, H / 2);
+    return;
+  }
+  const list = [];
+  for (const m of sp.missions) if (!save.done[m.id]) list.push({ type: 'mission', ref: m });
+  for (const it of sp.items) if (!it.taken) list.push({ type: 'item', ref: it });
+  for (const o of list) {
+    o.d = Math.hypot(o.ref.x - S.P.x, o.ref.y - S.P.y);
+    o.rel = wrap(Math.atan2(o.ref.x - S.P.x, o.ref.y - S.P.y) - S.yaw);
+  }
+  list.sort((a, b) => b.d - a.d);
+  const tanH = Math.tan(HFOV / 2);
+  let nearestOff = null;
+  for (const o of list) {
+    const isM = o.type === 'mission';
+    if (Math.abs(o.rel) > HFOV / 2 + 0.15) {
+      if (isM && (!nearestOff || o.d < nearestOff.d)) nearestOff = o;
+      continue;
+    }
+    const x = W / 2 + Math.tan(o.rel) / tanH * W / 2;
+    const dd = Math.max(o.d, 1.5);
+    const float = Math.sin(t / 500 + o.ref.x) * 0.04;
+    const y = projY(Math.atan2(isM ? -0.3 : -0.9, dd) + float);
+    const size = Math.max(isM ? 44 : 26, Math.min(isM ? 130 : 80, (isM ? 240 : 140) / (1 + dd * 0.22)));
+    const near = o.d <= (isM ? reach() : reach() * 1.6);
+    // bayangan
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + size * 0.62, size * 0.35, size * 0.1, 0, 0, 7); ctx.fill();
+    if (isM) {
+      const pr = size * 0.62 + (Math.sin(t / 300) + 1) * 5;
+      ctx.strokeStyle = near ? 'rgba(255,215,0,.95)' : 'rgba(255,255,255,.8)'; ctx.lineWidth = near ? 6 : 3;
+      ctx.beginPath(); ctx.arc(x, y, pr, 0, 7); ctx.stroke();
+    }
+    emoji(isM ? challengeById(o.ref.id).icon : ITEMS[o.ref.k].icon, x, y, size);
+    if (isM) {
+      ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(x + size * 0.42, y - size * 0.42, Math.max(9, size * 0.12), 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.max(12, size * 0.15)}px system-ui`; ctx.fillText('!', x + size * 0.42, y - size * 0.41);
+    }
+    const label = isM ? `${challengeById(o.ref.id).name} · ${Math.round(o.d)} m` : `${Math.round(o.d)} m`;
+    ctx.font = `bold ${isM ? 14 : 12}px system-ui`;
+    const tw = ctx.measureText(label).width + 16;
+    ctx.fillStyle = near ? 'rgba(255,215,0,.95)' : 'rgba(0,0,0,.55)';
+    ctx.beginPath(); ctx.roundRect(x - tw / 2, y + size * 0.7, tw, 22, 11); ctx.fill();
+    ctx.fillStyle = near ? '#3a2a00' : '#fff'; ctx.fillText(near ? (isM ? 'Ketuk aku!' : 'Ketuk untuk pungut') : label, x, y + size * 0.7 + 11);
+    S.objs.push({ x, y, r: Math.max(34, size * 0.65), type: o.type, ref: o.ref });
+  }
+  // Petunjuk arah ke misi terdekat di luar layar
+  if (nearestOff && !list.some(o => o.type === 'mission' && Math.abs(o.rel) <= HFOV / 2)) {
+    const right = nearestOff.rel > 0;
+    const name = challengeById(nearestOff.ref.id).name;
+    const txt = right ? `${name} ${Math.round(nearestOff.d)} m ➡️` : `⬅️ ${name} ${Math.round(nearestOff.d)} m`;
+    ctx.font = 'bold 15px system-ui';
+    const tw = ctx.measureText(txt).width + 22, bx = right ? W - tw - 10 : 10, by = H * 0.45;
+    ctx.fillStyle = 'rgba(229,57,53,.9)'; ctx.beginPath(); ctx.roundRect(bx, by, tw, 34, 17); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, bx + tw / 2, by + 17);
+  }
+  // Info arah
+  const info = !S.hasCompass ? 'Geser layar untuk menoleh' : (S.absCompass ? '🧭 Kompas aktif' : '🧭 Kompas tanpa utara (tetap bisa main)');
+  $('compassInfo').textContent = S.camOn ? info : `📷 Kamera mati · ${info}`;
+}
+
+// Radar mini (atas = arah HP)
+const rctx = $('radar').getContext('2d');
+function drawRadar(t) {
+  const c = $('radar'), dpr = Math.min(window.devicePixelRatio || 1, 2), sz = 140;
+  if (c.width !== sz * dpr) { c.width = c.height = sz * dpr; }
+  rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  rctx.clearRect(0, 0, sz, sz);
+  const cx = sz / 2, cy = sz / 2, rad = sz / 2 - 2;
+  rctx.save();
+  rctx.beginPath(); rctx.arc(cx, cy, rad, 0, 7); rctx.clip();
+  rctx.fillStyle = 'rgba(30,70,40,.78)'; rctx.fillRect(0, 0, sz, sz);
+  const sc = (rad - 6) / (R() * 1.3);
+  const toR = (p) => {
+    const dx = p.x - S.P.x, dy = p.y - S.P.y;
+    const c0 = Math.cos(S.yaw), s0 = Math.sin(S.yaw);
+    return { x: cx + (dx * c0 - dy * s0) * sc, y: cy - (dx * s0 + dy * c0) * sc };
+  };
+  // area bermain
+  const a = toR({ x: 0, y: 0 });
+  rctx.fillStyle = 'rgba(255,255,200,.12)'; rctx.beginPath(); rctx.arc(a.x, a.y, R() * sc, 0, 7); rctx.fill();
+  rctx.setLineDash([5, 4]); rctx.strokeStyle = '#ffd54a'; rctx.lineWidth = 2;
+  rctx.beginPath(); rctx.arc(a.x, a.y, R() * sc, 0, 7); rctx.stroke(); rctx.setLineDash([]);
+  // sudut pandang kamera
+  rctx.fillStyle = 'rgba(255,255,255,.15)'; rctx.beginPath(); rctx.moveTo(cx, cy);
+  rctx.arc(cx, cy, rad, -Math.PI / 2 - HFOV / 2, -Math.PI / 2 + HFOV / 2); rctx.fill();
+  const sp = spawn();
+  if (sp && S.hasFix) {
+    for (const it of sp.items) if (!it.taken) { const q = toR(it); rctx.fillStyle = '#9fe6ff'; rctx.beginPath(); rctx.arc(q.x, q.y, 3, 0, 7); rctx.fill(); }
+    for (const m of sp.missions) {
+      const q = toR(m), done = save.done[m.id];
+      rctx.fillStyle = done ? '#7bd88f' : '#e53935'; rctx.beginPath(); rctx.arc(q.x, q.y, done ? 4 : 6 + Math.sin(t / 300), 0, 7); rctx.fill();
+      if (!done) { rctx.fillStyle = '#fff'; rctx.font = 'bold 9px system-ui'; rctx.textAlign = 'center'; rctx.textBaseline = 'middle'; rctx.fillText('!', q.x, q.y + 0.5); }
+    }
+  }
+  rctx.restore();
+  // pemain
+  rctx.fillStyle = '#fff'; rctx.beginPath(); rctx.moveTo(cx, cy - 9); rctx.lineTo(cx - 6, cy + 6); rctx.lineTo(cx + 6, cy + 6); rctx.fill();
+  rctx.strokeStyle = 'rgba(255,255,255,.8)'; rctx.lineWidth = 2; rctx.beginPath(); rctx.arc(cx, cy, rad, 0, 7); rctx.stroke();
+  rctx.fillStyle = '#fff'; rctx.font = 'bold 10px system-ui'; rctx.textAlign = 'center'; rctx.fillText('ketuk = peta', cx, sz - 10);
+}
+
 requestAnimationFrame(loop);
 
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

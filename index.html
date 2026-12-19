@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1f6b3a">
-<title>AR Guardian of Nature – Jelajah</title>
+<title>AR Guardian of Nature – Jelajah AR</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<video id="cam" playsinline muted autoplay class="hidden"></video>
 <canvas id="map"></canvas>
 
 <!-- HUD peta -->
@@ -20,9 +21,12 @@
   </div>
   <div id="gpsInfo"></div>
   <div id="safetyBanner" class="hidden">👀 Lihat sekitar, bukan layar! Berhenti dulu sebelum melihat HP.</div>
+  <canvas id="radar" width="140" height="140"></canvas>
+  <div id="compassInfo"></div>
+  <button id="btnMaju" class="hidden">⬆️<br>Tahan untuk maju</button>
   <div id="bottombar">
     <button id="btnBadges">🎒 Lencana</button>
-    <button id="btnCenter" class="hidden">🎯</button>
+    <button id="btnView">🗺️ Peta</button>
     <button id="btnMenu">⚙️ Menu</button>
   </div>
 </div>
@@ -47,7 +51,6 @@
 <!-- Layar-layar -->
 <div id="screen" class="hidden"><div class="panel" id="panel"></div></div>
 
-<video id="cam" playsinline muted class="hidden"></video>
 
 <div id="start" class="page">
   <div class="card">

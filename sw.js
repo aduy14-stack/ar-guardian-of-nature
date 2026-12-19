@@ -1,5 +1,5 @@
 // Simpan file agar bisa dibuka lagi tanpa internet (jaringan dulu, cache cadangan).
-const CACHE = 'agn-jelajah-v2';
+const CACHE = 'agn-jelajah-v3';
 const FILES = ['./', 'index.html', 'style.css', 'go.js', 'levels.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 // Hapus cache versi lama (termasuk versi AR lantai) agar tidak tampil lagi.
