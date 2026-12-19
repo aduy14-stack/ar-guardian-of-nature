@@ -32,7 +32,7 @@ button { font-family:inherit; cursor:pointer; }
 #lvlProg { font-size:12px; color:#4a6; }
 #pts { background:rgba(255,248,231,.95); padding:10px 14px; border-radius:16px; font-weight:800; color:#a77800; box-shadow:0 2px 8px rgba(0,0,0,.15); }
 #gpsInfo { position:absolute; top:calc(max(10px, env(safe-area-inset-top)) + 58px); left:10px; font-size:12px; background:rgba(0,0,0,.45); color:#fff; padding:4px 8px; border-radius:8px; }
-#toast { position:absolute; left:50%; bottom:96px; transform:translateX(-50%); max-width:90%; background:rgba(16,50,26,.9); color:#fff; padding:10px 16px; border-radius:14px; text-align:center; font-size:15px; }
+#toast { position:fixed; z-index:30; left:50%; bottom:96px; transform:translateX(-50%); max-width:90%; background:rgba(16,50,26,.9); color:#fff; padding:10px 16px; border-radius:14px; text-align:center; font-size:15px; }
 #safetyBanner { position:absolute; left:10px; right:10px; top:calc(max(10px, env(safe-area-inset-top)) + 90px); background:#fff3c4; color:#7a5200; padding:10px 12px; border-radius:12px; font-weight:700; text-align:center; font-size:14px; box-shadow:0 2px 8px rgba(0,0,0,.15); }
 #bottombar { position:absolute; left:10px; right:10px; bottom:max(14px, env(safe-area-inset-bottom)); display:flex; justify-content:space-between; gap:8px; }
 #bottombar button { border:0; border-radius:16px; padding:12px 16px; font-size:15px; font-weight:800; background:rgba(255,248,231,.96); color:var(--hijau); box-shadow:0 2px 8px rgba(0,0,0,.2); }

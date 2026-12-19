@@ -190,17 +190,33 @@ function stopCam() {
   $('screen').classList.remove('cam');
 }
 async function startCam() {
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    camFail('Browser ini tidak mengizinkan kamera. Buka lewat Chrome dengan alamat https.');
+    return false;
+  }
   try {
-    S.camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-    const v = $('cam'); v.srcObject = S.camStream; await v.play();
+    try {
+      S.camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    } catch (e1) {
+      if (e1 && e1.name === 'NotAllowedError') throw e1;
+      S.camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); // kamera apa saja
+    }
+    const v = $('cam'); v.srcObject = S.camStream;
     v.classList.remove('hidden');
+    await v.play().catch(() => {});
     $('screen').classList.add('cam');
     return true;
   } catch (e) {
-    toast('Kamera tidak bisa dibuka. Tidak apa-apa, misi tetap bisa dikerjakan.');
+    stopCam();
+    const n = e && e.name;
+    camFail(n === 'NotAllowedError' ? 'Izin kamera ditolak. Ketuk ikon gembok di samping alamat situs → Izin → Kamera → Izinkan.'
+      : n === 'NotReadableError' ? 'Kamera sedang dipakai aplikasi lain. Tutup aplikasi kamera lain lalu coba lagi.'
+      : n === 'NotFoundError' ? 'Kamera tidak ditemukan di perangkat ini.'
+      : 'Kamera tidak bisa dibuka (' + (n || e) + ').');
     return false;
   }
 }
+function camFail(msg) { toast('📷 ' + msg + ' Misi tetap bisa dikerjakan tanpa kamera.', 6000); }
 
 function maybeLevelIntro() {
   if (save.level >= LEVELS.length) { showFinal(); return; }
