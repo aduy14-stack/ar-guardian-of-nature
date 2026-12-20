@@ -2,6 +2,7 @@
 // Peta + GPS (atau Mode Kelas tanpa GPS), titik misi di sekitar pemain,
 // dekati -> temukan (bisa lewat kamera) -> kerjakan tantangan akhlak.
 import { LEVELS } from './levels.js';
+import { DALIL } from './dalil.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('map');
@@ -13,7 +14,7 @@ const ITEMS = [
 ];
 
 // ---------- Simpanan ----------
-const defaults = () => ({ radius: 30, level: 0, done: {}, points: 0, items: 0, base: null, spawns: {}, intro: {} });
+const defaults = () => ({ voice: true, radius: 30, level: 0, done: {}, points: 0, items: 0, base: null, spawns: {}, intro: {} });
 let save = defaults();
 try { save = Object.assign(defaults(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) {}
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
@@ -29,6 +30,7 @@ const S = {
   pulse: 0, lastSafety: 0, walkPhase: 0,
   view: 'ar',             // 'ar' (kamera) | 'map' (peta penuh)
   camOn: false, yaw: 0, pitch: 0, hasCompass: false, absCompass: false, maju: false, objs: [],
+  revealed: {}, lastHint: 0, lastTip: 0, sparks: [],
 };
 const R = () => save.radius;
 
@@ -130,6 +132,8 @@ function onFix(pos) {
   $('gpsInfo').textContent = accuracy > 25 ? `📡 GPS lemah (±${Math.round(accuracy)} m) – cari tempat terbuka` : `📍 GPS baik (±${Math.round(accuracy)} m)`;
 }
 const reach = () => S.mode === 'demo' ? 3.5 : Math.max(8, Math.min(S.acc || 8, 15));
+// Ikon baru terlihat bila pemain sudah dekat (tanpa petunjuk arah)
+const revealR = () => S.mode === 'demo' ? 7 : reach() + 5;
 
 // ---------- Titik misi & sampah ----------
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -228,22 +232,27 @@ function maybeLevelIntro() {
   if (save.level >= LEVELS.length) { showFinal(); return; }
   const lv = level();
   if (save.intro[lv.id]) return;
+  const say = `${lv.mentor} Ada tiga misi yang tersembunyi di area bermain. Misi baru terlihat kalau kamu sudah dekat, jadi berjalanlah pelan-pelan ke mana saja dan perhatikan sekitarmu.`;
   showPanel(`<div class="found"><span class="itm">${lv.icon}</span></div>
     <h2>Level ${lv.id}: ${lv.nameId}</h2>
     <p><b>Fokus:</b> ${lv.focus}</p>
-    <p>${lv.mentor}</p>
-    <p>Jelajahi area bermain. Ada <b>3 misi</b> ❗ dan beberapa sampah ♻️ yang bisa kamu pungut.</p>
+    <div class="owlRow"><span class="mini">🦉</span><div><b>Uhu:</b> ${say}</div></div>
     <div class="box aman">🛡️ ${lv.safety}</div>
+    <button class="listen" id="lsn">🔊 Dengarkan Uhu</button>
     <button class="btn utama" id="go">Ayo jelajah!</button>`);
-  $('go').onclick = () => { save.intro[lv.id] = true; persist(); closePanel(); };
+  speak(say);
+  $('lsn').onclick = () => speak(say, true);
+  $('go').onclick = () => { save.intro[lv.id] = true; persist(); closePanel(); stopSpeak(); owlSay('Ayo jalan-jalan! Aku akan memberi tahu kalau ada sesuatu di dekatmu.', 6000); };
 }
 
 // Temukan misi
 function openEncounter(m) {
   const c = challengeById(m.id);
+  const say = `Kamu menemukan ${c.name}! Ada yang membutuhkan bantuan Penjaga Alam. Berdiri diam dulu, lalu bantu ya.`;
+  speak(say);
   showPanel(`<div class="found"><span class="itm tap" id="itm">${c.icon}</span></div>
     <h2>Kamu menemukan: ${c.name}!</h2>
-    <p>Ada yang membutuhkan bantuan Penjaga Alam di sini. Berdiri diam dulu, lalu bantu ya.</p>
+    <div class="owlRow"><span class="mini">🦉</span><div><b>Uhu:</b> Ada yang membutuhkan bantuan Penjaga Alam di sini. Berdiri diam dulu, lalu bantu ya.</div></div>
     <div class="row">
       <button class="btn kedua" id="later">Nanti saja</button>
       <button class="btn utama" id="help">Bantu sekarang ➜</button>
@@ -258,10 +267,13 @@ function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { co
 function showChallenge(c) {
   let tries = 0;
   const opts = shuffle(c.options);
+  speak(c.situation);
   showPanel(`<h2>${c.icon} ${c.name}</h2>
     <p>${c.situation}</p>
+    <button class="listen" id="lsn">🔊 Dengarkan</button>
     <div id="opts">${opts.map((o, i) => `<button class="opt" data-i="${i}">${o.t}</button>`).join('')}</div>
     <div id="fb"></div>`);
+  $('lsn').onclick = () => speak(c.situation + ' Pilihannya: ' + opts.map((o, i) => (i + 1) + '. ' + o.t).join(' '), true);
   document.querySelectorAll('.opt').forEach(btn => btn.onclick = () => {
     const o = opts[+btn.dataset.i];
     if (o.ok) {
@@ -270,18 +282,30 @@ function showChallenge(c) {
       const first = !save.done[c.id];
       if (first) { save.done[c.id] = { tries: tries + 1, t: Date.now() }; save.points += pts; persist(); updateHUD(); }
       if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+      const D = DALIL[c.id];
+      const intro = D ? (D.jenis === 'Hadis' ? 'Rasulullah saw. bersabda' : 'Allah swt. berfirman') : '';
+      const sayOk = `MasyaAllah, tepat! ${c.lesson}` + (D ? ` ${intro}: ${D.arti} ${D.sumber.replace('QS.', 'Quran surat').replace('HR.', 'Hadis riwayat')}. ${D.jelas}` : '');
+      speak(sayOk);
       showPanel(`<div class="found"><span class="itm">${c.doneIcon}</span></div>
         <h2>MasyaAllah, tepat! ${first ? '+' + pts + ' ⭐' : ''}</h2>
         <div class="box ok">✅ ${o.t}</div>
         <p>${c.lesson}</p>
+        ${D ? `<div class="dalil"><div class="jenis">📖 Dalil · ${D.jenis}</div>
+          <div class="arab" lang="ar">${D.arab}</div>
+          <div class="arti">“${D.arti}”</div>
+          <div class="sumber">(${D.sumber})</div>
+          <div class="owlRow"><span class="mini">🦉</span><div><b>Penjelasan Uhu:</b> ${D.jelas}</div></div></div>` : ''}
+        <button class="listen" id="lsn2">🔊 Dengarkan penjelasan</button>
         <div class="box aman">🛡️ <b>Tetap aman:</b> ${c.safety}</div>
         <div class="box diskusi">💬 <b>Diskusikan:</b> ${c.discuss}</div>
         <button class="btn utama" id="next">Lanjut menjelajah</button>`);
-      $('next').onclick = afterChallenge;
+      $('lsn2').onclick = () => speak(sayOk, true);
+      $('next').onclick = () => { stopSpeak(); afterChallenge(); };
     } else {
       tries++;
       btn.classList.add('salah'); btn.disabled = true;
-      $('fb').innerHTML = `<div class="box fb">🤔 ${o.fb} <br><b>Coba pilih lagi.</b></div>`;
+      $('fb').innerHTML = `<div class="box fb">🦉 <b>Uhu:</b> ${o.fb} <br><b>Coba pilih lagi.</b></div>`;
+      speak(o.fb + ' Coba pilih lagi.');
     }
   });
 }
@@ -293,6 +317,7 @@ function afterChallenge() {
       <h2>Lencana baru: ${lv.badge.name}!</h2>
       <p>Kamu menyelesaikan Level ${lv.id}: <b>${lv.nameId}</b>.</p>
       <div class="box ok">🌱 <b>Aksi nyata minggu ini:</b> ${lv.action}</div>
+      ${(speak(`Hebat! Kamu mendapat lencana ${lv.badge.name}. Aksi nyata minggu ini: ${lv.action}`), '')}
       <button class="btn utama" id="nextLv">${save.level + 1 < LEVELS.length ? 'Level berikutnya ➜' : 'Lihat hasil akhir'}</button>`);
     $('nextLv').onclick = () => {
       save.level++; persist();
@@ -327,6 +352,7 @@ function showBadges() {
 function showMenu() {
   showPanel(`<h2>⚙️ Menu</h2>
     <div class="box aman">🛡️ Main bersama orang dewasa, berhenti sebelum melihat layar, tetap di dalam lingkaran kuning, jauhi jalan raya, kolam, dan tangga.</div>
+    <p style="font-size:13px">📖 Kutipan ayat dan hadis sebaiknya diperiksa guru PAI sebelum dipakai di kelas.</p>
     <button class="btn utama" id="m1">Lanjut main</button>
     <button class="btn kedua" id="m2">Acak ulang posisi misi di sekitarku</button>
     <button class="btn kedua" id="m3">Ke layar awal</button>
@@ -338,6 +364,7 @@ function showMenu() {
       save.base = { lat: b.lat + p.y / 110540, lon: b.lon + p.x / (111320 * Math.cos(b.lat * Math.PI / 180)), t: Date.now() };
       S.P = { x: 0, y: 0 }; S.lastRaw = null;
     }
+    S.revealed = {};
     delete save.spawns[save.level]; persist(); ensureSpawns(); closePanel(); toast('Misi baru muncul di sekitarmu!');
   };
   $('m3').onclick = () => { closePanel(); toStart(); };
@@ -416,7 +443,7 @@ function draw(t) {
   if (sp && S.hasFix) {
     // Sampah
     for (const it of sp.items) {
-      if (it.taken) continue;
+      if (it.taken || !isRevealed(it)) continue;
       const { sx, sy } = toScreen(v, it);
       ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(sx, sy + 12, 10, 4, 0, 0, 7); ctx.fill();
       emoji(ITEMS[it.k].icon, sx, sy + Math.sin(t / 400 + it.x) * 2, 22);
@@ -429,6 +456,7 @@ function draw(t) {
         emoji(c.doneIcon, sx, sy, 26); emoji('✅', sx + 14, sy - 14, 14);
         continue;
       }
+      if (!isRevealed(m)) continue;
       const near = Math.hypot(m.x - S.P.x, m.y - S.P.y) <= reach();
       const pr = 26 + (Math.sin(t / 300) + 1) * 6;
       ctx.strokeStyle = near ? 'rgba(255,215,0,.9)' : 'rgba(255,255,255,.7)'; ctx.lineWidth = near ? 5 : 3;
@@ -484,7 +512,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (sp) {
     for (const m of sp.missions) {
       const s = toScreen(v, m);
-      if (Math.hypot(s.sx - e.clientX, s.sy - e.clientY) < 34) {
+      if (Math.hypot(s.sx - e.clientX, s.sy - e.clientY) < 34 && (save.done[m.id] || isRevealed(m))) {
         if (save.done[m.id]) { toast('Misi ini sudah selesai ✅'); return; }
         const d = Math.hypot(m.x - S.P.x, m.y - S.P.y);
         if (d <= reach()) { if (S.tooFast) { toast('Berhenti dulu, baru buka misi.'); return; } openEncounter(m); return; }
@@ -543,6 +571,8 @@ function update(dt, t) {
     $('safetyBanner').classList.remove('hidden');
     setTimeout(() => $('safetyBanner').classList.add('hidden'), 5000);
   }
+
+  if (!out) updateReveal(t);
 
   // Pungut sampah otomatis
   const sp = spawn();
@@ -631,6 +661,8 @@ canvas.addEventListener('pointerup', (e) => {
 function collectItem(it) {
   if (it.taken) return;
   it.taken = true; save.items++; save.points += 10; persist(); updateHUD();
+  const hit = S.objs.find(o => o.ref === it), sx = hit ? hit.x : W / 2, sy = hit ? hit.y : H / 2, t0 = performance.now();
+  for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; S.sparks.push({ x: sx, y: sy, vx: Math.cos(a), vy: Math.sin(a), t0, ch: k % 2 ? '✨' : '⭐' }); }
   if (navigator.vibrate) navigator.vibrate(40);
   toast(`♻️ ${ITEMS[it.k].name} dipungut! +10 ⭐`);
 }
@@ -654,61 +686,145 @@ function drawAR(t) {
     return;
   }
   const list = [];
-  for (const m of sp.missions) if (!save.done[m.id]) list.push({ type: 'mission', ref: m });
-  for (const it of sp.items) if (!it.taken) list.push({ type: 'item', ref: it });
+  for (const m of sp.missions) if (!save.done[m.id] && isRevealed(m)) list.push({ type: 'mission', ref: m });
+  for (const it of sp.items) if (!it.taken && isRevealed(it)) list.push({ type: 'item', ref: it });
   for (const o of list) {
     o.d = Math.hypot(o.ref.x - S.P.x, o.ref.y - S.P.y);
     o.rel = wrap(Math.atan2(o.ref.x - S.P.x, o.ref.y - S.P.y) - S.yaw);
   }
   list.sort((a, b) => b.d - a.d);
   const tanH = Math.tan(HFOV / 2);
-  let nearestOff = null;
   for (const o of list) {
     const isM = o.type === 'mission';
-    if (Math.abs(o.rel) > HFOV / 2 + 0.15) {
-      if (isM && (!nearestOff || o.d < nearestOff.d)) nearestOff = o;
-      continue;
-    }
+    if (Math.abs(o.rel) > HFOV / 2 + 0.15) continue;
+    const key = objKey(o.ref);
+    const age = (t - (S.revealed[key] || t)) / 1000;
+    const pop = easeOutBack(Math.min(1, age / 0.6));
     const x = W / 2 + Math.tan(o.rel) / tanH * W / 2;
     const dd = Math.max(o.d, 1.5);
-    const float = Math.sin(t / 500 + o.ref.x) * 0.04;
+    const float = Math.sin(t / 450 + o.ref.x) * 0.05;
     const y = projY(Math.atan2(isM ? -0.3 : -0.9, dd) + float);
-    const size = Math.max(isM ? 44 : 26, Math.min(isM ? 130 : 80, (isM ? 240 : 140) / (1 + dd * 0.22)));
+    const base = Math.max(isM ? 56 : 34, Math.min(isM ? 130 : 80, (isM ? 240 : 140) / (1 + dd * 0.22)));
+    const size = base * pop;
+    if (size < 2) continue;
     const near = o.d <= (isM ? reach() : reach() * 1.6);
+    // cahaya
+    const glowR = size * (0.9 + Math.sin(t / 250) * 0.08);
+    const gl = ctx.createRadialGradient(x, y, size * 0.1, x, y, glowR);
+    gl.addColorStop(0, isM ? 'rgba(255,240,150,.75)' : 'rgba(170,240,255,.6)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, glowR, 0, 7); ctx.fill();
     // bayangan
-    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + size * 0.62, size * 0.35, size * 0.1, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + base * 0.75, size * 0.32 * (1 - float * 3), size * 0.09, 0, 0, 7); ctx.fill();
     if (isM) {
       const pr = size * 0.62 + (Math.sin(t / 300) + 1) * 5;
-      ctx.strokeStyle = near ? 'rgba(255,215,0,.95)' : 'rgba(255,255,255,.8)'; ctx.lineWidth = near ? 6 : 3;
+      ctx.strokeStyle = near ? 'rgba(255,215,0,.95)' : 'rgba(255,255,255,.85)'; ctx.lineWidth = near ? 6 : 3;
       ctx.beginPath(); ctx.arc(x, y, pr, 0, 7); ctx.stroke();
+      // bintang berputar
+      for (let k = 0; k < 4; k++) {
+        const a = t / 700 + k * Math.PI / 2;
+        emoji('✨', x + Math.cos(a) * size * 0.75, y + Math.sin(a) * size * 0.35, Math.max(10, size * 0.16));
+      }
     }
-    emoji(isM ? challengeById(o.ref.id).icon : ITEMS[o.ref.k].icon, x, y, size);
+    ctx.save(); ctx.translate(x, y);
+    if (isM) ctx.rotate(Math.sin(t / 380 + o.ref.y) * 0.12);
+    else ctx.scale(Math.cos(t / 400 + o.ref.x * 3) * 0.35 + 0.65 * Math.sign(Math.cos(t / 400 + o.ref.x * 3) || 1), 1);
+    emoji(isM ? challengeById(o.ref.id).icon : ITEMS[o.ref.k].icon, 0, 0, size);
+    ctx.restore();
     if (isM) {
-      ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(x + size * 0.42, y - size * 0.42, Math.max(9, size * 0.12), 0, 7); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.max(12, size * 0.15)}px system-ui`; ctx.fillText('!', x + size * 0.42, y - size * 0.41);
+      const bx = x + size * 0.42, by = y - size * 0.42 + Math.sin(t / 200) * 3;
+      ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(bx, by, Math.max(10, size * 0.13), 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.max(13, size * 0.16)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', bx, by + 1);
     }
-    const label = isM ? `${challengeById(o.ref.id).name} · ${Math.round(o.d)} m` : `${Math.round(o.d)} m`;
+    const label = near ? (isM ? 'Ketuk aku!' : 'Ketuk untuk pungut') : (isM ? `${challengeById(o.ref.id).name} · ${Math.round(o.d)} m` : `${Math.round(o.d)} m`);
     ctx.font = `bold ${isM ? 14 : 12}px system-ui`;
     const tw = ctx.measureText(label).width + 16;
+    ctx.globalAlpha = pop > 0.9 ? 1 : 0;
     ctx.fillStyle = near ? 'rgba(255,215,0,.95)' : 'rgba(0,0,0,.55)';
-    ctx.beginPath(); ctx.roundRect(x - tw / 2, y + size * 0.7, tw, 22, 11); ctx.fill();
-    ctx.fillStyle = near ? '#3a2a00' : '#fff'; ctx.fillText(near ? (isM ? 'Ketuk aku!' : 'Ketuk untuk pungut') : label, x, y + size * 0.7 + 11);
-    S.objs.push({ x, y, r: Math.max(34, size * 0.65), type: o.type, ref: o.ref });
+    ctx.beginPath(); ctx.roundRect(x - tw / 2, y + base * 0.82, tw, 22, 11); ctx.fill();
+    ctx.fillStyle = near ? '#3a2a00' : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, x, y + base * 0.82 + 11);
+    ctx.globalAlpha = 1;
+    S.objs.push({ x, y, r: Math.max(36, base * 0.65), type: o.type, ref: o.ref });
   }
-  // Petunjuk arah ke misi terdekat di luar layar
-  if (nearestOff && !list.some(o => o.type === 'mission' && Math.abs(o.rel) <= HFOV / 2)) {
-    const right = nearestOff.rel > 0;
-    const name = challengeById(nearestOff.ref.id).name;
-    const txt = right ? `${name} ${Math.round(nearestOff.d)} m ➡️` : `⬅️ ${name} ${Math.round(nearestOff.d)} m`;
-    ctx.font = 'bold 15px system-ui';
-    const tw = ctx.measureText(txt).width + 22, bx = right ? W - tw - 10 : 10, by = H * 0.45;
-    ctx.fillStyle = 'rgba(229,57,53,.9)'; ctx.beginPath(); ctx.roundRect(bx, by, tw, 34, 17); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, bx + tw / 2, by + 17);
+  // percikan saat sampah dipungut
+  S.sparks = S.sparks.filter(p => t - p.t0 < 900);
+  for (const p of S.sparks) {
+    const k = (t - p.t0) / 900;
+    ctx.globalAlpha = 1 - k;
+    emoji(p.ch, p.x + p.vx * k * 80, p.y + p.vy * k * 80 - k * 40, 22);
   }
-  // Info arah
-  const info = !S.hasCompass ? 'Geser layar untuk menoleh' : (S.absCompass ? '🧭 Kompas aktif' : '🧭 Kompas tanpa utara (tetap bisa main)');
+  ctx.globalAlpha = 1;
+  const info = !S.hasCompass ? 'Geser layar untuk menoleh' : (S.absCompass ? '🧭 Kompas aktif' : '🧭 Kompas aktif (tanpa utara)');
   $('compassInfo').textContent = S.camOn ? info : `📷 Kamera mati · ${info}`;
 }
+const easeOutBack = (x) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const objKey = (r) => r.id || `i${r.x.toFixed(2)},${r.y.toFixed(2)}`;
+function isRevealed(r) { return !!S.revealed[objKey(r)]; }
+
+// Lacak benda yang sudah dekat (muncul) + petunjuk Uhu tanpa arah
+function updateReveal(t) {
+  const sp = spawn(); if (!sp || S.out) return;
+  const rr = revealR();
+  let nearestHidden = Infinity;
+  for (const o of [...sp.missions.filter(m => !save.done[m.id]), ...sp.items.filter(i => !i.taken)]) {
+    const key = objKey(o), d = Math.hypot(o.x - S.P.x, o.y - S.P.y);
+    if (!S.revealed[key] && d <= rr) {
+      S.revealed[key] = t;
+      if (o.id) {
+        const c = challengeById(o.id);
+        owlSay(`Uhu! Lihat, ada ${c.name} di dekatmu! Arahkan kamera ke sekeliling untuk menemukannya.`, 7000);
+        if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+      }
+    } else if (S.revealed[key] && d > rr + 4) delete S.revealed[key];
+    if (o.id && !S.revealed[key]) nearestHidden = Math.min(nearestHidden, d);
+  }
+  if (nearestHidden < rr * 2.2 && t - S.lastHint > 25000 && !S.modal) {
+    S.lastHint = t; S.lastTip = t;
+    owlSay('Uhu… aku merasakan ada yang butuh bantuan tidak jauh dari sini. Terus berjalan pelan dan perhatikan sekitarmu!', 7000);
+  } else if (t - S.lastTip > 70000 && !S.modal) {
+    S.lastTip = t;
+    owlSay(OWL_TIPS[Math.floor(Math.random() * OWL_TIPS.length)], 6000);
+  }
+}
+const OWL_TIPS = [
+  'Berjalanlah ke arah mana saja yang kamu mau. Misi tersembunyi di sekitar sini.',
+  'Ingat, berhenti dulu sebelum melihat layar ya!',
+  'Sampah plastik juga tersembunyi. Pungut kalau kamu menemukannya!',
+  'Tetap di dalam area bermain dan dekat dengan orang dewasa.',
+  'Bismillah. Setiap kebaikan kecil untuk alam bernilai pahala.',
+];
+
+// ---------- Uhu & suara ----------
+let owlT = 0;
+function owlSay(text, ms = 6000, voice = true) {
+  $('owlText').textContent = text;
+  $('owlBubble').classList.remove('hidden');
+  $('owl').classList.remove('talk'); void $('owl').offsetWidth; $('owl').classList.add('talk');
+  clearTimeout(owlT); owlT = setTimeout(() => $('owlBubble').classList.add('hidden'), ms);
+  S.owlLast = text;
+  if (voice && !S.modal) speak(text);
+}
+$('owlSvg').addEventListener('click', () => owlSay(S.owlLast || 'Halo, aku Uhu! Ayo jelajahi sekitarmu dan temukan misi kebaikan.', 6000));
+let voiceId = null;
+function pickVoice() {
+  const vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+  voiceId = vs.find(v => /^id/i.test(v.lang)) || vs.find(v => /indones/i.test(v.name)) || null;
+}
+if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(text, force = false) {
+  if (!window.speechSynthesis || (!save.voice && !force)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.replace(/saw\./g, 'shallallahu alaihi wasallam').replace(/swt\./g, 'subhanahu wa taala').replace(/[“”]/g, ''));
+  u.lang = 'id-ID'; if (voiceId) u.voice = voiceId; u.rate = 0.95; u.pitch = 1.1;
+  speechSynthesis.speak(u);
+}
+function stopSpeak() { if (window.speechSynthesis) speechSynthesis.cancel(); }
+function updateVoiceBtn() { $('btnVoice').textContent = save.voice ? '🔊' : '🔇'; $('btnVoice').title = save.voice ? 'Suara nyala' : 'Suara mati'; }
+$('btnVoice').onclick = () => {
+  save.voice = !save.voice; persist(); updateVoiceBtn();
+  if (!save.voice) stopSpeak(); else speak('Suara dinyalakan.');
+  toast(save.voice ? '🔊 Suara penjelasan dinyalakan' : '🔇 Suara penjelasan dimatikan');
+};
+updateVoiceBtn();
 
 // Radar mini (atas = arah HP)
 const rctx = $('radar').getContext('2d');
@@ -737,8 +853,9 @@ function drawRadar(t) {
   rctx.arc(cx, cy, rad, -Math.PI / 2 - HFOV / 2, -Math.PI / 2 + HFOV / 2); rctx.fill();
   const sp = spawn();
   if (sp && S.hasFix) {
-    for (const it of sp.items) if (!it.taken) { const q = toR(it); rctx.fillStyle = '#9fe6ff'; rctx.beginPath(); rctx.arc(q.x, q.y, 3, 0, 7); rctx.fill(); }
+    for (const it of sp.items) if (!it.taken && isRevealed(it)) { const q = toR(it); rctx.fillStyle = '#9fe6ff'; rctx.beginPath(); rctx.arc(q.x, q.y, 3, 0, 7); rctx.fill(); }
     for (const m of sp.missions) {
+      if (!save.done[m.id] && !isRevealed(m)) continue;
       const q = toR(m), done = save.done[m.id];
       rctx.fillStyle = done ? '#7bd88f' : '#e53935'; rctx.beginPath(); rctx.arc(q.x, q.y, done ? 4 : 6 + Math.sin(t / 300), 0, 7); rctx.fill();
       if (!done) { rctx.fillStyle = '#fff'; rctx.font = 'bold 9px system-ui'; rctx.textAlign = 'center'; rctx.textBaseline = 'middle'; rctx.fillText('!', q.x, q.y + 0.5); }
