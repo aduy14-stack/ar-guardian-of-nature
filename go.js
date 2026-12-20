@@ -366,6 +366,8 @@ function showMenu() {
   showPanel(`<h2>⚙️ Menu</h2>
     <div class="box aman">🛡️ Main bersama orang dewasa, berhenti sebelum melihat layar, tetap di dalam lingkaran kuning, jauhi jalan raya, kolam, dan tangga.</div>
     <p style="font-size:13px">📖 Kutipan ayat dan hadis sebaiknya diperiksa guru PAI sebelum dipakai di kelas.</p>
+    <details style="font-size:12px;margin:6px 0"><summary>🎨 Kredit model 3D</summary>
+      <p>Bu Siti: dibuat dengan Meshy AI.<br>Tong sampah (GurJas Studios), drum (Jorge Camacho), kantong sampah (Benny Weimer), jeriken & kaleng (Rahul Chaudhary): Poly Haven, lisensi CC0.<br>Model lain dibuat dengan kode.</p></details>
     <button class="btn utama" id="m1">Lanjut main</button>
     <button class="btn kedua" id="m2">Acak ulang posisi misi di sekitarku</button>
     <button class="btn kedua" id="m3">Ke layar awal</button>
@@ -913,7 +915,7 @@ function mountPreview(id, onTap) {
       prevStage = mod3d.createStage(prevCanvas, 220, 200, { fov: 30, cam: [0, 0.9, 2.5], look: [0, 0.45, 0] });
     }
     const pm = mod3d.buildMission(id);
-    if (mod3d.GLB_MODELS && mod3d.GLB_MODELS[id]) pm.scale.setScalar(0.8); // model semi-realistis lebih tinggi
+    if (mod3d.GLB_MODELS && mod3d.GLB_MODELS[id]) pm.scale.setScalar(0.96 / mod3d.GLB_MODELS[id].h); // samakan tinggi model GLB
     prevStage.set(pm, { spinning: true });
     const box = $('itmBox'); box.innerHTML = ''; box.appendChild(prevCanvas);
     prevCanvas.onclick = onTap;

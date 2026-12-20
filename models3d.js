@@ -306,8 +306,16 @@ const ITEM = [cup, plasticBag, can, dryLeaf, bottle];
 // ---------- Model semi-realistis (file GLB) ----------
 // Model buatan kode tampil dulu, lalu diganti model GLB setelah selesai dimuat.
 // Jika file gagal dimuat, model buatan kode tetap dipakai.
+// Sumber & lisensi tiap file: lihat KREDIT.md
 export const GLB_MODELS = {
-  '4a': { url: './models/busiti.glb', h: 1.2 }, // Bu Siti (Meshy AI, dirampingkan ±28 rb segitiga)
+  '4a': { url: './models/busiti.glb', h: 1.2, face: true }, // Bu Siti (Meshy AI, dirampingkan ±28 rb segitiga)
+  '3b': { url: './models/props/metal_trash_can.glb', h: 0.7 },  // Poly Haven CC0
+  '3c': { url: './models/props/barrel_01.glb', h: 0.75 },       // Poly Haven CC0
+};
+export const GLB_ITEMS = { // indeks ITEM: 1 kantong plastik, 2 kaleng, 4 botol
+  1: { url: './models/props/trashbag.glb', h: 0.75 },
+  2: { url: './models/props/can_rusted.glb', h: 0.55 },
+  4: { url: './models/props/plastic_bottle_gallon.glb', h: 0.7 },
 };
 const glbCache = new Map();
 export function loadGLB(url) {
@@ -315,8 +323,7 @@ export function loadGLB(url) {
   return glbCache.get(url);
 }
 export const realisticOff = { v: /[?&]model=lama/.test(location.search) };
-function withGLB(id, fallback) {
-  const spec = GLB_MODELS[id];
+function withGLB(spec, fallback) {
   if (!spec || realisticOff.v) return fallback;
   const g = group((t) => cur.userData.anim && cur.userData.anim(t));
   let cur = fallback; g.add(fallback);
@@ -327,17 +334,18 @@ function withGLB(id, fallback) {
     const k = spec.h / size.y;
     m.scale.setScalar(k); m.position.set(-c.x * k, -box.min.y * k, -c.z * k);
     m.traverse(o => { if (o.isMesh) { o.material.vertexColors = !!o.geometry.attributes.color; o.material.needsUpdate = true; } });
-    const pivot = group(); pivot.add(m); pivot.userData.realistic = true;
-    pivot.userData.anims.push((t) => { // napas & ayunan halus (model belum punya rangka tulang)
+    const pivot = group(); pivot.add(m); pivot.userData.realistic = !!spec.face;
+    if (spec.face) pivot.userData.anims.push((t) => { // napas & ayunan halus (model belum punya rangka tulang)
       pivot.scale.set(1, 1 + Math.sin(t * 1.6) * 0.006, 1);
       pivot.rotation.y = Math.sin(t * 0.45) * 0.12;
     });
-    g.remove(cur); cur = pivot; g.add(pivot); g.userData.realistic = true;
+    g.remove(cur); cur = pivot; g.add(pivot); g.userData.realistic = !!spec.face;
   });
   return g;
 }
-export function buildMission(id) { return withGLB(id, (MISSION[id] || tree)()); }
-export function buildItem(k) { return ITEM[k % ITEM.length](); }
+export function buildItem(k) { const i = k % ITEM.length; return withGLB(GLB_ITEMS[i], ITEM[i]()); }
+export function buildMission(id) { return withGLB(GLB_MODELS[id], (MISSION[id] || tree)()); }
+
 
 // ---------- Burung hantu Uhu ----------
 export function buildOwl() {
