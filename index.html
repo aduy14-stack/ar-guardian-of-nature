@@ -11,6 +11,7 @@
 </head>
 <body>
 <video id="cam" playsinline muted autoplay class="hidden"></video>
+<canvas id="gl3d"></canvas>
 <canvas id="map"></canvas>
 
 <!-- HUD peta -->
@@ -23,6 +24,7 @@
   <div id="safetyBanner" class="hidden">👀 Lihat sekitar, bukan layar! Berhenti dulu sebelum melihat HP.</div>
   <div id="owl">
     <div id="owlBubble" class="hidden"><b>Uhu:</b> <span id="owlText"></span></div>
+    <canvas id="owl3d" class="hidden" width="90" height="104" aria-label="Uhu si burung hantu 3D"></canvas>
     <svg id="owlSvg" viewBox="0 0 100 110" width="78" height="86" aria-label="Uhu si burung hantu">
       <g class="owlBody">
         <path d="M22 30 L30 6 L42 24 Z" fill="#7a4f2a"/><path d="M78 30 L70 6 L58 24 Z" fill="#7a4f2a"/>

@@ -4,6 +4,17 @@
 import { LEVELS } from './levels.js';
 import { DALIL } from './dalil.js';
 
+// Lapisan 3D (three.js). Bila WebGL tidak ada, game kembali ke tampilan emoji 2D.
+let W3 = null, owlStage = null, prevStage = null, prevCanvas = null, mod3d = null;
+try {
+  mod3d = await import('./world3d.js');
+  W3 = mod3d.createWorld(document.getElementById('gl3d'));
+  owlStage = mod3d.createStage(document.getElementById('owl3d'), 90, 104, { fov: 28, cam: [0, 0.9, 4.4], look: [0, 0.78, 0] });
+  owlStage.set(mod3d.buildOwl());
+  document.getElementById('owl3d').classList.remove('hidden');
+  document.getElementById('owlSvg').classList.add('hidden');
+} catch (e) { console.warn('3D tidak tersedia, pakai tampilan 2D', e); W3 = null; }
+
 const $ = (id) => document.getElementById(id);
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
@@ -183,22 +194,23 @@ function toast(msg, ms = 2600) {
 
 // ---------- Panel ----------
 function showPanel(html, opts = {}) {
-  S.modal = true;
+  S.modal = true; S.prevOn = false;
   $('panel').innerHTML = html;
   $('screen').classList.remove('hidden');
   $('screen').classList.toggle('cam', S.camOn && S.view === 'ar');
   $('panel').scrollTop = 0;
 }
 function closePanel() {
-  S.modal = false;
+  S.modal = false; S.prevOn = false;
   $('screen').classList.add('hidden');
 }
 function stopCam() {
   if (S.camStream) { S.camStream.getTracks().forEach(t => t.stop()); S.camStream = null; }
-  S.camOn = false;
+  S.camOn = false; document.body.classList.add('nocam');
   $('cam').classList.add('hidden');
 }
 async function startCam() {
+  document.body.classList.add('nocam');
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     camFail('Browser ini tidak mengizinkan kamera. Buka lewat Chrome dengan alamat https.');
     return false;
@@ -213,7 +225,7 @@ async function startCam() {
     const v = $('cam'); v.srcObject = S.camStream;
     v.classList.toggle('hidden', S.view !== 'ar');
     await v.play().catch(() => {});
-    S.camOn = true;
+    S.camOn = true; document.body.classList.remove('nocam');
     S.camStream.getVideoTracks()[0].addEventListener('ended', () => { S.camOn = false; $('cam').classList.add('hidden'); });
     return true;
   } catch (e) {
@@ -250,7 +262,7 @@ function openEncounter(m) {
   const c = challengeById(m.id);
   const say = `Kamu menemukan ${c.name}! Ada yang membutuhkan bantuan Penjaga Alam. Berdiri diam dulu, lalu bantu ya.`;
   speak(say);
-  showPanel(`<div class="found"><span class="itm tap" id="itm">${c.icon}</span></div>
+  showPanel(`<div class="found" id="itmBox"><span class="itm tap" id="itm">${c.icon}</span></div>
     <h2>Kamu menemukan: ${c.name}!</h2>
     <div class="owlRow"><span class="mini">🦉</span><div><b>Uhu:</b> Ada yang membutuhkan bantuan Penjaga Alam di sini. Berdiri diam dulu, lalu bantu ya.</div></div>
     <div class="row">
@@ -259,6 +271,7 @@ function openEncounter(m) {
     </div>`);
   $('help').onclick = () => showChallenge(c);
   $('itm').onclick = () => showChallenge(c);
+  mountPreview(c.id, () => showChallenge(c));
   $('later').onclick = closePanel;
 }
 
@@ -392,6 +405,7 @@ function resize() {
   W = innerWidth; H = innerHeight;
   canvas.width = W * DPR; canvas.height = H * DPR;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (W3) W3.setSize(W, H);
 }
 addEventListener('resize', resize);
 resize();
@@ -532,6 +546,9 @@ function loop(t) {
   lastT = t;
   if (S.mode) update(dt, t);
   if (S.mode && S.view === 'ar') { drawAR(t); drawRadar(t); } else draw(t);
+  if (owlStage && S.mode) owlStage.render(t);
+  if (prevStage && S.prevOn) prevStage.render(t);
+  if (W3 && S.camOn && t - (S.lastLum || 0) > 1000) { S.lastLum = t; sampleLight(); }
   requestAnimationFrame(loop);
 }
 function update(dt, t) {
@@ -616,6 +633,7 @@ const HFOV = 55 * Math.PI / 180;
 function setView(v) {
   S.view = v;
   $('cam').classList.toggle('hidden', !(v === 'ar' && S.camOn));
+  $('gl3d').classList.toggle('hidden', v !== 'ar');
   $('radar').classList.toggle('hidden', v !== 'ar');
   $('compassInfo').classList.toggle('hidden', v !== 'ar');
   $('btnMaju').classList.toggle('hidden', !(v === 'ar' && S.mode === 'demo'));
@@ -668,6 +686,7 @@ function collectItem(it) {
 }
 
 function drawAR(t) {
+  if (W3) { drawAR3D(t); return; }
   ctx.clearRect(0, 0, W, H);
   const vfov = 2 * Math.atan(Math.tan(HFOV / 2) * H / W);
   const projY = (elev) => H / 2 - Math.tan(Math.max(-1.4, Math.min(1.4, elev - S.pitch))) / Math.tan(vfov / 2) * H / 2;
@@ -801,8 +820,10 @@ function owlSay(text, ms = 6000, voice = true) {
   $('owl').classList.remove('talk'); void $('owl').offsetWidth; $('owl').classList.add('talk');
   clearTimeout(owlT); owlT = setTimeout(() => $('owlBubble').classList.add('hidden'), ms);
   S.owlLast = text;
+  if (owlStage && owlStage.model) owlStage.model.userData.talk = performance.now() / 1000 + Math.min(6, 1 + text.length / 18);
   if (voice && !S.modal) speak(text);
 }
+$('owl3d').addEventListener('click', () => owlSay(S.owlLast || 'Halo, aku Uhu! Ayo jelajahi sekitarmu dan temukan misi kebaikan.', 6000));
 $('owlSvg').addEventListener('click', () => owlSay(S.owlLast || 'Halo, aku Uhu! Ayo jelajahi sekitarmu dan temukan misi kebaikan.', 6000));
 let voiceId = null;
 function pickVoice() {
@@ -825,6 +846,78 @@ $('btnVoice').onclick = () => {
   toast(save.voice ? '🔊 Suara penjelasan dinyalakan' : '🔇 Suara penjelasan dimatikan');
 };
 updateVoiceBtn();
+
+
+// ---------- Tampilan 3D ----------
+function drawAR3D(t) {
+  ctx.clearRect(0, 0, W, H);
+  const sp = spawn();
+  const list = [];
+  if (sp && S.hasFix) {
+    for (const m of sp.missions) if (!save.done[m.id] && isRevealed(m))
+      list.push({ key: objKey(m), kind: 'mission', ref: m, near: Math.hypot(m.x - S.P.x, m.y - S.P.y) <= reach() });
+    for (const it of sp.items) if (!it.taken && isRevealed(it))
+      list.push({ key: objKey(it), kind: 'item', ref: it, near: Math.hypot(it.x - S.P.x, it.y - S.P.y) <= reach() * 1.6 });
+  }
+  if (!S.modal || !S.w3drawn) { S.w3 = W3.render(t, S.P, S.yaw, S.pitch, HFOV, list); S.w3drawn = true; }
+  S.objs = [];
+  if (!S.hasFix) {
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText('Menunggu sinyal GPS…', W / 2, H / 2);
+  }
+  for (const o of (S.w3 || []).slice().sort((a, b) => a.y - b.y)) {
+    if (!o.vis) continue;
+    const isM = o.kind === 'mission';
+    const d = Math.hypot(o.ref.x - S.P.x, o.ref.y - S.P.y);
+    const near = d <= (isM ? reach() : reach() * 1.6);
+    if (o.pop > 0.9) {
+      const label = near ? (isM ? 'Ketuk aku!' : 'Ketuk untuk pungut') : (isM ? `${challengeById(o.ref.id).name} · ${Math.round(d)} m` : `${Math.round(d)} m`);
+      ctx.font = `bold ${isM ? 14 : 12}px system-ui`;
+      const tw = ctx.measureText(label).width + 16, ly = Math.min(H - 150, o.base + 8);
+      ctx.fillStyle = near ? 'rgba(255,215,0,.95)' : 'rgba(0,0,0,.55)';
+      ctx.beginPath(); ctx.roundRect(o.x - tw / 2, ly, tw, 22, 11); ctx.fill();
+      ctx.fillStyle = near ? '#3a2a00' : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, o.x, ly + 11);
+    }
+    S.objs.push({ x: o.x, y: o.y, r: o.r, type: o.kind, ref: o.ref });
+  }
+  S.sparks = S.sparks.filter(p => t - p.t0 < 900);
+  for (const p of S.sparks) {
+    const k = (t - p.t0) / 900;
+    ctx.globalAlpha = 1 - k;
+    emoji(p.ch, p.x + p.vx * k * 80, p.y + p.vy * k * 80 - k * 40, 22);
+  }
+  ctx.globalAlpha = 1;
+  const info = !S.hasCompass ? 'Geser layar untuk menoleh' : (S.absCompass ? '🧭 Kompas aktif' : '🧭 Kompas aktif (tanpa utara)');
+  $('compassInfo').textContent = S.camOn ? info : `📷 Kamera mati · ${info}`;
+}
+
+// Perkiraan terang lingkungan dari gambar kamera (untuk pencahayaan objek 3D)
+const lumCv = document.createElement('canvas'); lumCv.width = 16; lumCv.height = 12;
+const lumCtx = lumCv.getContext('2d', { willReadFrequently: true });
+function sampleLight() {
+  try {
+    const v = $('cam'); if (!v.videoWidth) return;
+    lumCtx.drawImage(v, 0, 0, 16, 12);
+    const d = lumCtx.getImageData(0, 0, 16, 12).data; let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    W3.setBrightness(sum / (d.length / 4) / 128);
+  } catch (e) {}
+}
+
+// Pratinjau 3D di panel "Kamu menemukan"
+function mountPreview(id, onTap) {
+  if (!mod3d) return;
+  try {
+    if (!prevCanvas) {
+      prevCanvas = document.createElement('canvas'); prevCanvas.className = 'prev3d'; prevCanvas.width = 220; prevCanvas.height = 200;
+      prevStage = mod3d.createStage(prevCanvas, 220, 200, { fov: 30, cam: [0, 0.9, 2.5], look: [0, 0.45, 0] });
+    }
+    prevStage.set(mod3d.buildMission(id), { spinning: true });
+    const box = $('itmBox'); box.innerHTML = ''; box.appendChild(prevCanvas);
+    prevCanvas.onclick = onTap;
+    S.prevOn = true;
+  } catch (e) { console.warn(e); }
+}
 
 // Radar mini (atas = arah HP)
 const rctx = $('radar').getContext('2d');

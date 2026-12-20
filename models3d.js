@@ -1,0 +1,392 @@
+// Model 3D bergaya "stylized realistic" yang dibuat dengan kode (tanpa unduhan aset).
+// Setiap model: THREE.Group, tinggi ±1 unit, alas di y = 0, menghadap +Z.
+// group.userData.anim(t) dipanggil tiap frame untuk animasi diam.
+import * as THREE from './lib/three.module.js';
+
+const V2 = THREE.Vector2, V3 = THREE.Vector3;
+const matCache = new Map();
+export function M(color, o = {}) {
+  const key = color + JSON.stringify(o);
+  if (!matCache.has(key)) {
+    matCache.set(key, new THREE.MeshStandardMaterial({
+      color, roughness: o.r ?? 0.75, metalness: o.m ?? 0, flatShading: !!o.flat,
+      transparent: o.a != null, opacity: o.a ?? 1, emissive: o.e ?? 0x000000, emissiveIntensity: o.ei ?? 1,
+      side: o.ds ? THREE.DoubleSide : THREE.FrontSide,
+    }));
+  }
+  return matCache.get(key);
+}
+function mesh(geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z); m.scale.set(sx, sy, sz);
+  return m;
+}
+const sphere = (r, c, x, y, z, sx = 1, sy = 1, sz = 1, seg = 18, o) => mesh(new THREE.SphereGeometry(r, seg, Math.max(8, seg * 0.7 | 0)), M(c, o), x, y, z, sx, sy, sz);
+const cyl = (rt, rb, h, c, x, y, z, seg = 14, o) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg), M(c, o), x, y, z);
+const cone = (r, h, c, x, y, z, seg = 12, o) => mesh(new THREE.ConeGeometry(r, h, seg), M(c, o), x, y, z);
+const box = (w, h, d, c, x, y, z, o) => mesh(new THREE.BoxGeometry(w, h, d), M(c, o), x, y, z);
+const capsule = (r, l, c, x, y, z, o) => mesh(new THREE.CapsuleGeometry(r, l, 6, 14), M(c, o), x, y, z);
+function tube(points, r, c, seg = 20, o) {
+  const curve = new THREE.CatmullRomCurve3(points.map(p => new V3(...p)));
+  return new THREE.Mesh(new THREE.TubeGeometry(curve, seg, r, 8, false), M(c, o));
+}
+function lathe(pts, c, seg = 20, o) { return new THREE.Mesh(new THREE.LatheGeometry(pts.map(p => new V2(...p)), seg), M(c, o)); }
+function eyes(g, x, y, z, r = 0.035, spread = 0.07) {
+  for (const s of [-1, 1]) {
+    g.add(sphere(r, 0x161616, x + s * spread, y, z, 1, 1, 0.7, 12, { r: 0.2 }));
+    g.add(sphere(r * 0.35, 0xffffff, x + s * spread + r * 0.3, y + r * 0.35, z + r * 0.55, 1, 1, 1, 8, { r: 0.1, e: 0xffffff, ei: 0.6 }));
+  }
+}
+function leaf(len, wid, c, o) { // daun pipih
+  const s = new THREE.Shape();
+  s.moveTo(0, 0); s.quadraticCurveTo(wid, len * 0.45, 0, len); s.quadraticCurveTo(-wid, len * 0.45, 0, 0);
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(s, 8), M(c, { ds: true, ...o }));
+  return m;
+}
+const sway = (obj, axis, amp, speed, phase = 0) => (t) => { obj.rotation[axis] = Math.sin(t * speed + phase) * amp; };
+function group(...anims) { const g = new THREE.Group(); g.userData.anims = anims; g.userData.anim = (t) => g.userData.anims.forEach(f => f(t)); return g; }
+
+// ---------- Hewan ----------
+function cat() {
+  const g = group();
+  const orange = 0xf0a040, light = 0xfbe3c0;
+  const body = capsule(0.17, 0.32, orange, 0, 0.32, 0); body.rotation.x = Math.PI / 2; g.add(body);
+  g.add(sphere(0.13, light, 0, 0.27, 0.12, 1, 0.8, 1.3));
+  for (const [x, z] of [[-0.1, 0.2], [0.1, 0.2], [-0.1, -0.18], [0.1, -0.18]]) g.add(cyl(0.045, 0.05, 0.26, orange, x, 0.13, z));
+  const head = new THREE.Group(); head.position.set(0, 0.55, 0.3); g.add(head);
+  head.add(sphere(0.17, orange, 0, 0, 0, 1.05, 0.95, 1));
+  head.add(sphere(0.08, light, 0, -0.05, 0.12, 1.3, 0.8, 0.8));
+  head.add(sphere(0.022, 0xe07a8a, 0, -0.01, 0.17));
+  for (const s of [-1, 1]) { const e = cone(0.06, 0.13, orange, s * 0.1, 0.15, -0.01, 4); e.rotation.z = -s * 0.3; head.add(e); head.add(cone(0.035, 0.08, 0xf2a7b5, s * 0.1, 0.14, 0.01, 4)); }
+  eyes(head, 0, 0.04, 0.14, 0.03, 0.065);
+  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { const w = cyl(0.003, 0.003, 0.16, 0xffffff, s * 0.12, -0.04 + i * 0.02, 0.13, 4); w.rotation.z = Math.PI / 2 + s * (i - 1) * 0.15; head.add(w); }
+  [-0.12, 0, 0.12].forEach(z => g.add(sphere(0.165, 0xc9772a, 0, 0.335, z, 1.03, 1.0, 0.12, 16)));
+  const tailPivot = new THREE.Group(); tailPivot.position.set(0, 0.35, -0.32); g.add(tailPivot);
+  tailPivot.add(tube([[0, 0, 0], [0, 0.15, -0.1], [0.05, 0.35, -0.08], [0.12, 0.45, 0.02]], 0.035, orange));
+  g.userData.anims.push(sway(tailPivot, 'z', 0.35, 2.2), (t) => { head.rotation.z = Math.sin(t * 0.9) * 0.12; head.rotation.y = Math.sin(t * 0.5) * 0.25; body.scale.y = 1 + Math.sin(t * 3) * 0.02; });
+  return g;
+}
+function bird() {
+  const g = group();
+  const blue = 0x3c8de0, belly = 0xf5e2b0;
+  const body = new THREE.Group(); body.position.y = 0.32; g.add(body);
+  body.add(sphere(0.2, blue, 0, 0, 0, 1, 0.95, 1.25));
+  body.add(sphere(0.15, belly, 0, -0.05, 0.1, 1, 0.9, 1));
+  body.add(sphere(0.14, blue, 0, 0.2, 0.18));
+  const bk = cone(0.04, 0.12, 0xf2b234, 0, 0.18, 0.34, 10); bk.rotation.x = Math.PI / 2; body.add(bk);
+  eyes(body, 0, 0.24, 0.29, 0.025, 0.07);
+  const tail = cone(0.1, 0.25, 0x2a6cb8, 0, 0.02, -0.3, 4); tail.rotation.x = -Math.PI / 2 - 0.4; body.add(tail);
+  const wingL = new THREE.Group(); wingL.position.set(-0.18, 0.05, 0); body.add(wingL);
+  wingL.add(sphere(0.12, 0x2a6cb8, -0.05, 0, 0, 0.35, 0.8, 1.3));
+  const wingR = new THREE.Group(); wingR.position.set(0.18, -0.02, 0); body.add(wingR);
+  wingR.add(sphere(0.12, 0x2a6cb8, 0.06, -0.04, 0, 0.35, 0.8, 1.3)); wingR.rotation.z = -0.7; // sayap terluka
+  const band = cyl(0.05, 0.05, 0.06, 0xffffff, 0.07, -0.02, 0, 12); band.rotation.z = Math.PI / 2; wingR.add(band); // perban
+  for (const s of [-1, 1]) g.add(cyl(0.012, 0.012, 0.14, 0xe0a030, s * 0.07, 0.07, 0, 6));
+  g.userData.anims.push((t) => { wingL.rotation.z = 0.2 + Math.abs(Math.sin(t * 7)) * 0.5 * (Math.sin(t * 0.7) > 0.4 ? 1 : 0.1); body.rotation.x = Math.sin(t * 1.3) * 0.06; body.position.y = 0.32 + Math.max(0, Math.sin(t * 2.4)) * 0.03; });
+  return g;
+}
+function chicken() {
+  const g = group();
+  const body = new THREE.Group(); body.position.y = 0.36; g.add(body);
+  body.add(sphere(0.24, 0xfaf6ee, 0, 0, 0, 1, 0.9, 1.2));
+  for (let i = 0; i < 3; i++) { const f = sphere(0.09, 0xece4d4, 0, 0.12 + i * 0.03, -0.26 - i * 0.02, 0.5, 1.3, 0.6); f.rotation.x = -0.6 - i * 0.2; body.add(f); }
+  const head = new THREE.Group(); head.position.set(0, 0.25, 0.22); body.add(head);
+  head.add(sphere(0.12, 0xfaf6ee));
+  for (let i = 0; i < 3; i++) head.add(sphere(0.035, 0xd8322b, 0, 0.12, -0.04 + i * 0.04));
+  const beak = cone(0.035, 0.09, 0xf2b234, 0, 0, 0.14, 8); beak.rotation.x = Math.PI / 2; head.add(beak);
+  head.add(sphere(0.03, 0xd8322b, 0, -0.07, 0.1, 0.8, 1.4, 0.8));
+  eyes(head, 0, 0.03, 0.09, 0.022, 0.07);
+  for (const s of [-1, 1]) { body.add(sphere(0.12, 0xefe8da, s * 0.21, 0, 0, 0.3, 0.75, 1.1)); g.add(cyl(0.015, 0.015, 0.22, 0xf2b234, s * 0.08, 0.1, 0, 6)); g.add(box(0.07, 0.01, 0.09, 0xf2b234, s * 0.08, 0.005, 0.03)); }
+  g.userData.anims.push((t) => { const p = Math.max(0, Math.sin(t * 1.6)); head.rotation.x = p > 0.85 ? 0.9 : 0; head.position.y = 0.25 - (p > 0.85 ? 0.08 : 0); body.rotation.y = Math.sin(t * 0.6) * 0.3; });
+  return g;
+}
+
+// ---------- Tumbuhan ----------
+function soil(r = 0.32, c = 0x6b4a2b) { const m = sphere(r, c, 0, 0, 0, 1, 0.25, 1, 18, { r: 1 }); return m; }
+function seedling(wilted, dead) {
+  const g = group();
+  g.add(soil(0.28));
+  const stemC = dead ? 0x7a6a3a : 0x5e8c35, leafC = dead ? 0x8c6d3b : (wilted ? 0x8aa44a : 0x4caf50);
+  const stem = new THREE.Group(); stem.position.y = 0.05; g.add(stem);
+  const bend = wilted ? 0.35 : 0.05;
+  stem.add(tube([[0, 0, 0], [0, 0.25, 0], [0.06, 0.42, 0], [0.2 * (wilted ? 1 : 0.2), 0.5 - bend * 0.3, 0]], 0.02, stemC, 16));
+  const leaves = [];
+  for (let i = 0; i < 4; i++) {
+    const l = leaf(0.22, 0.09, leafC); const pv = new THREE.Group();
+    pv.position.set(0.02, 0.18 + i * 0.08, 0); pv.rotation.y = i * 1.7; pv.add(l);
+    l.rotation.z = (i % 2 ? 1 : -1) * (0.9 + bend * 1.5); l.rotation.x = 0.3;
+    stem.add(pv); leaves.push(pv);
+  }
+  if (dead) for (let i = 0; i < 3; i++) { const fl = leaf(0.16, 0.07, 0x9a7a45); fl.rotation.x = -Math.PI / 2; fl.position.set(-0.15 + i * 0.12, 0.08, 0.1 - i * 0.05); fl.rotation.z = i; g.add(fl); }
+  g.userData.anims.push((t) => { stem.rotation.z = Math.sin(t * 1.2) * (dead ? 0.02 : 0.06); leaves.forEach((l, i) => l.rotation.x = Math.sin(t * 2 + i) * 0.08); });
+  return g;
+}
+function tree() {
+  const g = group();
+  g.add(soil(0.35, 0x5d4a2b));
+  const trunk = new THREE.Group(); g.add(trunk);
+  trunk.add(cyl(0.07, 0.11, 0.7, 0x7a5232, 0, 0.35, 0, 10, { r: 0.95 }));
+  const br = cyl(0.03, 0.045, 0.35, 0x7a5232, 0.12, 0.55, 0, 8); br.rotation.z = -0.8; trunk.add(br);
+  const crown = new THREE.Group(); crown.position.y = 0.9; trunk.add(crown);
+  const greens = [0x3f8f3f, 0x4fa64a, 0x357a35, 0x5bb352];
+  [[0, 0, 0, 0.36], [-0.25, -0.08, 0.05, 0.26], [0.26, -0.05, -0.04, 0.27], [0, 0.22, 0, 0.26], [0.05, -0.05, 0.25, 0.24], [-0.05, 0, -0.25, 0.24]]
+    .forEach(([x, y, z, r], i) => crown.add(mesh(new THREE.IcosahedronGeometry(r, 1), M(greens[i % 4], { flat: true, r: 0.9 }), x, y, z)));
+  for (let i = 0; i < 5; i++) { const a = i * 1.3; crown.add(sphere(0.035, 0xd8322b, Math.cos(a) * 0.3, -0.1 + (i % 3) * 0.1, Math.sin(a) * 0.3)); }
+  g.userData.anims.push((t) => { trunk.rotation.z = Math.sin(t * 0.8) * 0.03; crown.rotation.y = Math.sin(t * 0.5) * 0.05; });
+  return g;
+}
+function flowerGarden() {
+  const g = group();
+  g.add(soil(0.42, 0x6b4a2b));
+  const flowers = [], cols = [0xff6fa0, 0xffd84a, 0xffffff, 0xff8a3c, 0xb37cff];
+  for (let i = 0; i < 7; i++) {
+    const f = new THREE.Group(); const a = i * 2.4, d = 0.08 + (i % 3) * 0.1;
+    f.position.set(Math.cos(a) * d, 0.04, Math.sin(a) * d);
+    const h = 0.3 + (i % 3) * 0.08;
+    f.add(cyl(0.012, 0.014, h, 0x4f8f35, 0, h / 2, 0, 6));
+    const l = leaf(0.12, 0.05, 0x5aa83a); l.position.y = h * 0.4; l.rotation.z = 0.9; f.add(l);
+    const head = new THREE.Group(); head.position.y = h; f.add(head);
+    for (let k = 0; k < 6; k++) { const p = sphere(0.045, cols[i % 5], Math.cos(k) * 0.05, 0, Math.sin(k) * 0.05, 1, 0.35, 1, 10); head.add(p); }
+    head.add(sphere(0.03, 0xf5c518, 0, 0.01, 0));
+    head.rotation.x = 0.5;
+    g.add(f); flowers.push(f);
+  }
+  for (let i = 0; i < 8; i++) { const w = cone(0.02, 0.18, 0x6ab04c, Math.cos(i) * 0.3, 0.09, Math.sin(i * 1.7) * 0.3, 4); g.add(w); }
+  g.userData.anims.push((t) => flowers.forEach((f, i) => { f.rotation.z = Math.sin(t * 1.5 + i) * 0.08; f.rotation.x = Math.cos(t * 1.2 + i) * 0.06; }));
+  return g;
+}
+function plot() { // lahan tanam
+  const g = group();
+  g.add(box(0.9, 0.1, 0.7, 0x5d3f22, 0, 0.05, 0, { r: 1 }));
+  for (let i = 0; i < 3; i++) g.add(box(0.85, 0.06, 0.12, 0x6e4b2a, 0, 0.12, -0.22 + i * 0.22, { r: 1 }));
+  const sprouts = [];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) {
+    const s = new THREE.Group(); s.position.set(-0.3 + j * 0.2, 0.15, -0.22 + i * 0.22);
+    s.add(cyl(0.008, 0.01, 0.08, 0x5e8c35, 0, 0.04, 0, 5));
+    for (const k of [-1, 1]) { const l = leaf(0.07, 0.035, 0x6cc04a); l.position.y = 0.07; l.rotation.z = k * 1.1; s.add(l); }
+    g.add(s); sprouts.push(s);
+  }
+  const hoe = new THREE.Group(); hoe.position.set(0.5, 0, 0.2); hoe.rotation.z = 0.5; g.add(hoe);
+  hoe.add(cyl(0.015, 0.015, 0.8, 0xa0703c, 0, 0.4, 0, 6)); hoe.add(box(0.15, 0.08, 0.02, 0x9aa3ad, 0, 0.8, 0.03, { m: 0.7, r: 0.4 }));
+  g.userData.anims.push((t) => sprouts.forEach((s, i) => { s.rotation.z = Math.sin(t * 2 + i) * 0.1; s.scale.setScalar(1 + Math.sin(t * 1.5 + i) * 0.05); }));
+  return g;
+}
+
+// ---------- Air & sampah ----------
+function water(r = 0.55) {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(r, 32).rotateX(-Math.PI / 2), M(0x3aa0d8, { r: 0.15, m: 0.1, a: 0.85 }));
+  m.position.y = 0.01; return m;
+}
+const bottleGeo = () => [[0, 0], [0.07, 0], [0.075, 0.02], [0.075, 0.2], [0.05, 0.27], [0.025, 0.3], [0.025, 0.34], [0, 0.34]];
+function bottleRiver() {
+  const g = group();
+  g.add(water(0.6));
+  const ripples = [];
+  for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.22, 32).rotateX(-Math.PI / 2), M(0xffffff, { a: 0.5 })); r.position.y = 0.02; g.add(r); ripples.push(r); }
+  const b = new THREE.Group(); g.add(b);
+  const body = lathe(bottleGeo(), 0x9fd9f5, 18, { r: 0.1, a: 0.7 }); b.add(body);
+  b.add(cyl(0.028, 0.028, 0.04, 0x2a7de1, 0, 0.35, 0, 10)); b.add(cyl(0.077, 0.077, 0.08, 0x2fa84f, 0, 0.12, 0, 16));
+  b.rotation.z = Math.PI / 2; b.position.set(0.15, 0.08, 0); b.scale.setScalar(1.6);
+  const fish = new THREE.Group(); fish.add(sphere(0.06, 0xff9a3c, 0, 0, 0, 1.6, 0.8, 0.6));
+  const fin = cone(0.05, 0.08, 0xff9a3c, -0.12, 0, 0, 4); fin.rotation.z = Math.PI / 2; fish.add(fin);
+  fish.position.set(-0.25, 0.03, 0.2); g.add(fish);
+  g.userData.anims.push((t) => {
+    b.position.y = 0.08 + Math.sin(t * 2) * 0.02; b.rotation.y = Math.sin(t * 0.7) * 0.4;
+    ripples.forEach((r, i) => { const k = ((t * 0.5 + i / 3) % 1); r.scale.setScalar(0.5 + k * 2); r.material.opacity = 0.5 * (1 - k); });
+    fish.position.x = Math.sin(t * 0.8) * 0.3; fish.rotation.y = Math.cos(t * 0.8) > 0 ? 0 : Math.PI;
+  });
+  return g;
+}
+function bins() {
+  const g = group();
+  const cols = [[0x2e9e4f, '♻'], [0xf2c033, ''], [0xd2453d, '']];
+  const lids = [];
+  cols.forEach(([c], i) => {
+    const x = (i - 1) * 0.32;
+    g.add(cyl(0.12, 0.1, 0.42, c, x, 0.21, 0, 16, { r: 0.5 }));
+    const lid = new THREE.Group(); lid.position.set(x, 0.43, -0.12); g.add(lid);
+    lid.add(cyl(0.13, 0.13, 0.03, c, 0, 0, 0.12, 16, { r: 0.5 }));
+    lids.push(lid);
+    g.add(box(0.1, 0.1, 0.01, 0xffffff, x, 0.25, 0.11));
+  });
+  const bag = mesh(new THREE.IcosahedronGeometry(0.1, 1), M(0xf2f2f2, { flat: true }), 0.1, 0.08, 0.3); g.add(bag);
+  g.userData.anims.push((t) => lids.forEach((l, i) => { l.rotation.x = -Math.max(0, Math.sin(t * 1.5 - i * 0.8)) * 0.6; }));
+  return g;
+}
+function wasteDrum() {
+  const g = group();
+  const puddle = new THREE.Mesh(new THREE.CircleGeometry(0.45, 24).rotateX(-Math.PI / 2), M(0x3d3a1e, { r: 0.2, a: 0.9 })); puddle.position.y = 0.01; puddle.scale.set(1.2, 1, 0.8); g.add(puddle);
+  const drum = new THREE.Group(); drum.position.set(-0.05, 0, -0.05); drum.rotation.z = 0.15; g.add(drum);
+  drum.add(cyl(0.2, 0.2, 0.55, 0x2f5d8a, 0, 0.28, 0, 18, { m: 0.6, r: 0.45 }));
+  for (const y of [0.12, 0.44]) drum.add(cyl(0.205, 0.205, 0.03, 0x24476b, 0, y, 0, 18, { m: 0.7, r: 0.4 }));
+  drum.add(box(0.16, 0.12, 0.01, 0xf2c033, 0, 0.3, 0.2));
+  const bubbles = [];
+  for (let i = 0; i < 6; i++) { const b = sphere(0.025, 0x9a9a40, 0, 0, 0, 1, 1, 1, 8, { a: 0.8 }); g.add(b); bubbles.push(b); }
+  g.userData.anims.push((t) => bubbles.forEach((b, i) => { const k = (t * 0.6 + i / 6) % 1; b.position.set(0.15 + Math.cos(i * 2) * 0.2, 0.02 + k * 0.25, 0.1 + Math.sin(i * 2) * 0.15); b.scale.setScalar(1 - k); }));
+  return g;
+}
+
+// ---------- Orang ----------
+function person({ skin = 0xe8b48c, top = 0x3a7bd5, bottom = 0x2e3b55, hijab = null, hair = 0x2b1d12, h = 1, prop = null, waveArm = true, kid = false }) {
+  const g = group();
+  const s = h;
+  const body = new THREE.Group(); g.add(body);
+  for (const x of [-0.07, 0.07]) body.add(cyl(0.05 * s, 0.045 * s, 0.4 * s, bottom, x * s, 0.2 * s, 0));
+  body.add(cyl(0.12 * s, 0.17 * s, 0.42 * s, top, 0, 0.6 * s, 0, 16));
+  if (!kid && hijab) body.add(cyl(0.17 * s, 0.22 * s, 0.35 * s, top, 0, 0.35 * s, 0, 16)); // rok/gamis
+  const head = new THREE.Group(); head.position.y = 0.92 * s; body.add(head);
+  head.add(sphere(0.12 * s, skin));
+  if (hijab) { head.add(sphere(0.135 * s, hijab, 0, 0.01 * s, -0.015 * s, 1, 1.05, 1)); head.add(cone(0.16 * s, 0.22 * s, hijab, 0, -0.13 * s, -0.01 * s, 16)); head.add(sphere(0.1 * s, skin, 0, -0.01 * s, 0.06 * s, 0.95, 1.05, 0.7)); }
+  else { head.add(sphere(0.125 * s, hair, 0, 0.04 * s, -0.02 * s, 1, 0.8, 1)); }
+  eyes(head, 0, 0.01 * s, 0.11 * s, 0.017 * s, 0.045 * s);
+  head.add(box(0.05 * s, 0.01 * s, 0.01 * s, 0xa0524a, 0, -0.05 * s, 0.115 * s));
+  const arms = [];
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Group(); arm.position.set(sx * 0.16 * s, 0.78 * s, 0); body.add(arm);
+    arm.add(cyl(0.04 * s, 0.035 * s, 0.34 * s, top, 0, -0.17 * s, 0)); arm.add(sphere(0.04 * s, skin, 0, -0.36 * s, 0));
+    arm.rotation.z = sx * 0.15; arms.push(arm);
+  }
+  if (prop) { const p = prop(s); arms[0].add(p); }
+  g.userData.anims.push((t) => {
+    body.position.y = Math.abs(Math.sin(t * 2)) * 0.01;
+    head.rotation.y = Math.sin(t * 0.7) * 0.25;
+    if (waveArm) arms[1].rotation.z = 2.3 + Math.sin(t * 6) * 0.35; else arms[1].rotation.x = Math.sin(t * 3) * 0.3;
+    if (prop) arms[0].rotation.x = Math.sin(t * 3) * 0.35;
+  });
+  return g;
+}
+const bagProp = (s) => { const b = new THREE.Group(); b.add(box(0.14 * s, 0.12 * s, 0.06 * s, 0xb0703c, 0, -0.42 * s, 0.03 * s)); return b; };
+const broomProp = (s) => { const b = new THREE.Group(); const st = cyl(0.012 * s, 0.012 * s, 0.8 * s, 0xc08850, 0, -0.35 * s, 0.05 * s, 6); b.add(st); b.add(cone(0.1 * s, 0.22 * s, 0xd9b24c, 0, -0.78 * s, 0.05 * s, 10)); return b; };
+function kids() {
+  const g = group();
+  const a = person({ top: 0xe0553a, bottom: 0x2b3a67, h: 0.8, kid: true, waveArm: false }); a.position.x = -0.3; a.rotation.y = 0.6; g.add(a);
+  const b = person({ top: 0x3a9a5a, bottom: 0x3b3b3b, h: 0.8, kid: true, waveArm: false, skin: 0xd9a07a }); b.position.x = 0.3; b.rotation.y = -0.6; g.add(b);
+  const ball = new THREE.Group(); ball.position.set(0, 0.09, 0.25); g.add(ball);
+  ball.add(sphere(0.09, 0xffffff, 0, 0, 0, 1, 1, 1, 16, { flat: true }));
+  for (let i = 0; i < 5; i++) ball.add(sphere(0.03, 0x111111, Math.cos(i * 1.26) * 0.075, Math.sin(i * 1.26) * 0.05, 0.04, 1, 1, 0.4, 6));
+  g.userData.anims.push((t) => { a.userData.anim(t); b.userData.anim(t + 1); ball.position.y = 0.09 + Math.abs(Math.sin(t * 3)) * 0.12; ball.rotation.x = t * 3; });
+  return g;
+}
+function planBoard() {
+  const g = group();
+  for (const x of [-0.3, 0.3]) { const leg = cyl(0.02, 0.025, 0.95, 0x8a5a2b, x, 0.46, 0, 6); leg.rotation.x = -0.1; g.add(leg); }
+  g.add(box(0.75, 0.5, 0.04, 0x8a5a2b, 0, 0.72, 0.03));
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 160;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#fbf6e8'; c.fillRect(0, 0, 256, 160);
+  c.fillStyle = '#1f6b3a'; c.font = 'bold 26px sans-serif'; c.fillText('Rencana Aksi', 18, 36);
+  c.font = '18px sans-serif'; c.fillStyle = '#333';
+  ['✔ Apa: tanam pohon', '✔ Di mana: sekolah', '✔ Kapan: Jumat', '✔ Siapa: kelas 6'].forEach((s, i) => c.fillText(s, 20, 70 + i * 24));
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.42), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+  paper.position.set(0, 0.72, 0.055); g.add(paper);
+  const pin = sphere(0.025, 0xd8322b, 0.28, 0.9, 0.07); g.add(pin);
+  g.userData.anims.push((t) => { paper.rotation.z = Math.sin(t * 1.5) * 0.01; pin.scale.setScalar(1 + Math.sin(t * 4) * 0.1); });
+  return g;
+}
+
+// ---------- Sampah kecil ----------
+function cup() { const g = group(); g.add(lathe([[0, 0], [0.06, 0], [0.085, 0.22], [0.09, 0.23], [0, 0.23]], 0xdfeef7, 18, { a: 0.8, r: 0.2 })); const s = cyl(0.01, 0.01, 0.3, 0xd8322b, 0.03, 0.25, 0, 6); s.rotation.z = -0.25; g.add(s); return g; }
+function plasticBag() { const g = group(); const geo = new THREE.IcosahedronGeometry(0.14, 2); const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + Math.sin(i * 12.9898) * 0.15; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.8, p.getZ(i) * k); } geo.computeVertexNormals(); g.add(mesh(geo, M(0xf4f4f4, { a: 0.9, r: 0.35 }), 0, 0.12, 0)); for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.008, 6, 12, Math.PI), M(0xf4f4f4)); h.position.set(s * 0.05, 0.22, 0); g.add(h); } return g; }
+function can() { const g = group(); g.add(cyl(0.06, 0.06, 0.2, 0xd2302c, 0, 0.1, 0, 18, { m: 0.8, r: 0.3 })); g.add(cyl(0.055, 0.06, 0.02, 0xc9ced4, 0, 0.21, 0, 18, { m: 0.9, r: 0.25 })); g.add(cyl(0.061, 0.061, 0.05, 0xffffff, 0, 0.12, 0, 18, { m: 0.3, r: 0.4 })); return g; }
+function dryLeaf() { const g = group(); for (let i = 0; i < 3; i++) { const l = leaf(0.22, 0.09, [0xb5772f, 0xc98b3a, 0x9a5f22][i]); l.rotation.x = -Math.PI / 2 + 0.3; l.rotation.z = i * 2.1; l.position.y = 0.02 + i * 0.01; g.add(l); } return g; }
+function bottle() { const g = group(); const b = lathe(bottleGeo(), 0xa6dcf7, 18, { a: 0.75, r: 0.1 }); g.add(b); g.add(cyl(0.028, 0.028, 0.04, 0x2a7de1, 0, 0.35, 0, 10)); g.add(cyl(0.077, 0.077, 0.08, 0xffb020, 0, 0.12, 0, 16)); return g; }
+
+// ---------- Daftar model ----------
+const MISSION = {
+  '1a': cat, '1b': bird, '1c': chicken,
+  '2a': () => seedling(true, false), '2b': tree, '2c': flowerGarden,
+  '3a': bottleRiver, '3b': bins, '3c': wasteDrum,
+  '4a': () => person({ hijab: 0x8e5aa8, top: 0x6a8fbf, skin: 0xe2b08a, prop: bagProp }),
+  '4b': () => person({ top: 0x2f8a5a, bottom: 0x3a3a3a, hair: 0x1a1a1a, prop: broomProp, waveArm: true }),
+  '4c': kids, '5a': plot, '5b': planBoard, '5c': () => seedling(true, true),
+};
+const ITEM = [cup, plasticBag, can, dryLeaf, bottle];
+export function buildMission(id) { return (MISSION[id] || tree)(); }
+export function buildItem(k) { return ITEM[k % ITEM.length](); }
+
+// ---------- Burung hantu Uhu ----------
+export function buildOwl() {
+  const g = group();
+  const brown = 0x8a5a2e, dark = 0x6a4322, cream = 0xf2dcae;
+  const body = new THREE.Group(); g.add(body);
+  body.add(sphere(0.42, brown, 0, 0.5, 0, 1, 1.15, 0.95, 24, { r: 0.85 }));
+  body.add(sphere(0.3, cream, 0, 0.42, 0.18, 1, 1.15, 0.7, 20, { r: 0.95 }));
+  for (let i = 0; i < 4; i++) for (let j = -1; j <= 1; j++) body.add(sphere(0.045, 0xd9bf8a, j * 0.1 + (i % 2) * 0.05, 0.25 + i * 0.09, 0.38, 1, 0.5, 0.4, 8));
+  const head = new THREE.Group(); head.position.y = 0.95; body.add(head);
+  head.add(sphere(0.36, brown, 0, 0, 0, 1.12, 0.92, 0.95, 24, { r: 0.85 }));
+  head.add(sphere(0.29, 0xc9925a, 0, -0.02, 0.17, 1.25, 0.85, 0.6, 20));
+  for (const s of [-1, 1]) { const tuft = cone(0.09, 0.22, dark, s * 0.27, 0.3, -0.02, 8); tuft.rotation.z = -s * 0.45; head.add(tuft); }
+  const lids = [];
+  for (const s of [-1, 1]) {
+    head.add(sphere(0.13, 0xfdfbf2, s * 0.14, 0.02, 0.27, 1, 1, 0.55, 18, { r: 0.3 }));
+    head.add(sphere(0.085, 0xf0a020, s * 0.14, 0.02, 0.32, 1, 1, 0.5, 16, { r: 0.25 }));
+    head.add(sphere(0.055, 0x111111, s * 0.14, 0.02, 0.35, 1, 1, 0.5, 14, { r: 0.15 }));
+    head.add(sphere(0.02, 0xffffff, s * 0.14 + 0.025, 0.05, 0.38, 1, 1, 0.5, 8, { e: 0xffffff, ei: 0.8 }));
+    const lid = sphere(0.135, brown, s * 0.14, 0.02, 0.28, 1, 1, 0.6, 16); lid.scale.y = 0.01; head.add(lid); lids.push(lid);
+  }
+  const beak = cone(0.05, 0.13, 0xf2a33a, 0, -0.1, 0.36, 10); beak.rotation.x = Math.PI / 2 + 0.6; head.add(beak);
+  // topi daun penjaga alam
+  const hat = new THREE.Group(); hat.position.set(0, 0.3, 0); head.add(hat);
+  hat.add(cyl(0.2, 0.26, 0.06, 0x1f6b3a, 0, 0, 0, 20)); hat.add(cyl(0.15, 0.2, 0.12, 0x2a8a4a, 0, 0.08, 0, 20));
+  const hl = leaf(0.2, 0.08, 0x8be08b); hl.position.set(0.12, 0.12, 0); hl.rotation.z = -0.9; hat.add(hl);
+  const wings = [];
+  for (const s of [-1, 1]) {
+    const w = new THREE.Group(); w.position.set(s * 0.38, 0.7, 0); body.add(w);
+    const wm = sphere(0.2, dark, s * 0.04, -0.2, -0.02, 0.38, 1.25, 0.85, 16); w.add(wm);
+    wings.push(w);
+  }
+  for (const s of [-1, 1]) for (let k = -1; k <= 1; k++) { const toe = cone(0.025, 0.08, 0xf2a33a, s * 0.13 + k * 0.035, 0.04, 0.3, 6); toe.rotation.x = Math.PI / 2; g.add(toe); }
+  const branch = cyl(0.05, 0.05, 1.1, 0x7a5232, 0, 0.0, 0.2, 10); branch.rotation.z = Math.PI / 2; g.add(branch);
+  g.userData.talk = 0;
+  g.userData.anims.push((t) => {
+    body.position.y = Math.sin(t * 2) * 0.02;
+    body.rotation.z = Math.sin(t * 1.1) * 0.03;
+    const blink = (t % 4.2) > 4.05;
+    lids.forEach(l => l.scale.y = blink ? 1 : 0.01);
+    head.rotation.z = Math.sin(t * 0.8) * 0.12;
+    head.rotation.y = Math.sin(t * 0.45) * 0.35;
+    const talking = g.userData.talk > t;
+    wings.forEach((w, i) => w.rotation.z = (i ? -1 : 1) * (talking ? 0.2 + Math.abs(Math.sin(t * 9)) * 0.7 : 0.05));
+    beak.rotation.x = Math.PI / 2 + 0.6 + (talking ? Math.abs(Math.sin(t * 14)) * 0.2 : 0);
+  });
+  return g;
+}
+
+// ---------- Elemen pendukung ----------
+let shadowTex = null;
+export function blobShadow(r = 0.5) {
+  if (!shadowTex) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+    shadowTex = new THREE.CanvasTexture(cv);
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  m.position.y = 0.005; m.renderOrder = -1;
+  return m;
+}
+export function glowRing(color = 0xffe680, r = 0.6) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(r * 0.82, r, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  m.position.y = 0.01; return m;
+}
+export function grassPatch(r = 0.55) {
+  const g = new THREE.Group();
+  const cols = [0x5aa83a, 0x6cbb45, 0x4a9a32];
+  for (let i = 0; i < 18; i++) {
+    const a = i * 2.39996, d = r * (0.55 + (i % 5) / 10);
+    const b = cone(0.018, 0.1 + (i % 4) * 0.03, cols[i % 3], Math.cos(a) * d, 0.05, Math.sin(a) * d, 4, { flat: true });
+    b.rotation.z = Math.sin(i) * 0.3; g.add(b);
+  }
+  return g;
+}
+export function exclaim() { // tanda "!" 3D
+  const g = new THREE.Group();
+  g.add(sphere(0.14, 0xe53935, 0, 0, 0, 1, 1, 1, 18, { r: 0.35, e: 0x550000 }));
+  g.add(capsule(0.025, 0.08, 0xffffff, 0, 0.03, 0.125, { e: 0xffffff, ei: 0.4 }));
+  g.add(sphere(0.026, 0xffffff, 0, -0.07, 0.13, 1, 1, 1, 8, { e: 0xffffff, ei: 0.4 }));
+  return g;
+}
