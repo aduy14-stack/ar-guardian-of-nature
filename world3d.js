@@ -84,6 +84,11 @@ export function createWorld(canvas) {
       const bob = n.kind === 'item' ? 0.12 + Math.sin(ts * 2.2 + o.ref.x) * 0.05 : 0;
       n.model.position.y = bob;
       if (n.kind === 'item') n.model.rotation.y = ts * 1.4 + o.ref.x;
+      else if (n.model.userData.realistic) { // karakter semi-realistis menoleh ke pemain
+        const want = Math.atan2(camera.position.x - o.ref.x, camera.position.z + o.ref.y);
+        let d = want - n.model.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+        n.model.rotation.y += d * 0.08;
+      }
       n.ring.material.opacity = (o.near ? 0.95 : 0.55) * (0.75 + Math.sin(ts * 4) * 0.25);
       n.ring.scale.setScalar(o.near ? 1.1 + Math.sin(ts * 5) * 0.06 : 1);
       n.ring.material.color.set(o.near ? 0xffd700 : (n.kind === 'mission' ? 0xffe680 : 0x8fe3ff));
@@ -127,4 +132,4 @@ export function createStage(canvas, w, h, { fov = 30, cam = [0, 0.8, 4], look = 
     resize(w2, h2) { renderer.setSize(w2, h2, false); camera.aspect = w2 / h2; camera.updateProjectionMatrix(); },
   };
 }
-export { buildOwl, buildMission, buildItem };
+export { buildOwl, buildMission, buildItem, GLB_MODELS } from './models3d.js';

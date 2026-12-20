@@ -2,6 +2,7 @@
 // Setiap model: THREE.Group, tinggi ±1 unit, alas di y = 0, menghadap +Z.
 // group.userData.anim(t) dipanggil tiap frame untuk animasi diam.
 import * as THREE from './lib/three.module.js';
+import { GLTFLoader } from './lib/addons/loaders/GLTFLoader.js';
 
 const V2 = THREE.Vector2, V3 = THREE.Vector3;
 const matCache = new Map();
@@ -302,7 +303,40 @@ const MISSION = {
   '4c': kids, '5a': plot, '5b': planBoard, '5c': () => seedling(true, true),
 };
 const ITEM = [cup, plasticBag, can, dryLeaf, bottle];
-export function buildMission(id) { return (MISSION[id] || tree)(); }
+// ---------- Model semi-realistis (file GLB) ----------
+// Model buatan kode tampil dulu, lalu diganti model GLB setelah selesai dimuat.
+// Jika file gagal dimuat, model buatan kode tetap dipakai.
+export const GLB_MODELS = {
+  '4a': { url: './models/busiti.glb', h: 1.2 }, // Bu Siti (Meshy AI, dirampingkan ±28 rb segitiga)
+};
+const glbCache = new Map();
+export function loadGLB(url) {
+  if (!glbCache.has(url)) glbCache.set(url, new GLTFLoader().loadAsync(url).then(g => g.scene).catch(e => { console.warn('Model GLB gagal dimuat:', url, e); return null; }));
+  return glbCache.get(url);
+}
+export const realisticOff = { v: /[?&]model=lama/.test(location.search) };
+function withGLB(id, fallback) {
+  const spec = GLB_MODELS[id];
+  if (!spec || realisticOff.v) return fallback;
+  const g = group((t) => cur.userData.anim && cur.userData.anim(t));
+  let cur = fallback; g.add(fallback);
+  loadGLB(spec.url).then((scene) => {
+    if (!scene) return;
+    const m = scene.clone(true);
+    const box = new THREE.Box3().setFromObject(m), size = box.getSize(new V3()), c = box.getCenter(new V3());
+    const k = spec.h / size.y;
+    m.scale.setScalar(k); m.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+    m.traverse(o => { if (o.isMesh) { o.material.vertexColors = !!o.geometry.attributes.color; o.material.needsUpdate = true; } });
+    const pivot = group(); pivot.add(m); pivot.userData.realistic = true;
+    pivot.userData.anims.push((t) => { // napas & ayunan halus (model belum punya rangka tulang)
+      pivot.scale.set(1, 1 + Math.sin(t * 1.6) * 0.006, 1);
+      pivot.rotation.y = Math.sin(t * 0.45) * 0.12;
+    });
+    g.remove(cur); cur = pivot; g.add(pivot); g.userData.realistic = true;
+  });
+  return g;
+}
+export function buildMission(id) { return withGLB(id, (MISSION[id] || tree)()); }
 export function buildItem(k) { return ITEM[k % ITEM.length](); }
 
 // ---------- Burung hantu Uhu ----------

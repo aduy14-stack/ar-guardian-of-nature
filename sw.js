@@ -1,6 +1,6 @@
 // Simpan file agar bisa dibuka lagi tanpa internet (jaringan dulu, cache cadangan).
-const CACHE = 'agn-jelajah-v5';
-const FILES = ['./', 'index.html', 'style.css', 'go.js', 'levels.js', 'dalil.js', 'world3d.js', 'models3d.js', 'lib/three.module.js', 'lib/three.core.js', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'agn-jelajah-v6';
+const FILES = ['./', 'index.html', 'style.css', 'go.js', 'levels.js', 'dalil.js', 'world3d.js', 'models3d.js', 'lib/three.module.js', 'lib/three.core.js', 'lib/addons/loaders/GLTFLoader.js', 'lib/addons/utils/BufferGeometryUtils.js', 'lib/addons/utils/SkeletonUtils.js', 'models/busiti.glb', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 // Hapus cache versi lama (termasuk versi AR lantai) agar tidak tampil lagi.
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys()

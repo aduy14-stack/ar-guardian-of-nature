@@ -912,7 +912,9 @@ function mountPreview(id, onTap) {
       prevCanvas = document.createElement('canvas'); prevCanvas.className = 'prev3d'; prevCanvas.width = 220; prevCanvas.height = 200;
       prevStage = mod3d.createStage(prevCanvas, 220, 200, { fov: 30, cam: [0, 0.9, 2.5], look: [0, 0.45, 0] });
     }
-    prevStage.set(mod3d.buildMission(id), { spinning: true });
+    const pm = mod3d.buildMission(id);
+    if (mod3d.GLB_MODELS && mod3d.GLB_MODELS[id]) pm.scale.setScalar(0.8); // model semi-realistis lebih tinggi
+    prevStage.set(pm, { spinning: true });
     const box = $('itmBox'); box.innerHTML = ''; box.appendChild(prevCanvas);
     prevCanvas.onclick = onTap;
     S.prevOn = true;
