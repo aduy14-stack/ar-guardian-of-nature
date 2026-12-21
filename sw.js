@@ -1,6 +1,6 @@
 // Simpan file agar bisa dibuka lagi tanpa internet (jaringan dulu, cache cadangan).
-const CACHE = 'agn-jelajah-v8';
-const FILES = ['./', 'index.html', 'style.css', 'go.js', 'levels.js', 'dalil.js', 'world3d.js', 'models3d.js', 'lib/three.module.js', 'lib/three.core.js', 'lib/addons/loaders/GLTFLoader.js', 'lib/addons/utils/BufferGeometryUtils.js', 'lib/addons/utils/SkeletonUtils.js', 'models/busiti.glb', 'models/props/metal_trash_can.glb', 'models/props/barrel_01.glb', 'models/props/trashbag.glb', 'models/props/can_rusted.glb', 'models/props/plastic_bottle_gallon.glb', 'models/chars/pak_yohanes.glb', 'models/animals/ikan.glb', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'agn-jelajah-v7';
+const FILES = ['./', 'index.html', 'style.css', 'go.js', 'levels.js', 'dalil.js', 'world3d.js', 'models3d.js', 'lib/three.module.js', 'lib/three.core.js', 'lib/addons/loaders/GLTFLoader.js', 'lib/addons/utils/BufferGeometryUtils.js', 'lib/addons/utils/SkeletonUtils.js', 'models/busiti.glb', 'models/props/metal_trash_can.glb', 'models/props/barrel_01.glb', 'models/props/trashbag.glb', 'models/props/can_rusted.glb', 'models/props/plastic_bottle_gallon.glb', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 // Hapus cache versi lama (termasuk versi AR lantai) agar tidak tampil lagi.
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys()
