@@ -227,3 +227,27 @@ button { font-family:inherit; }
 .seg button { border-radius:16px; color:var(--teal2); border-color:#d5e4e6; }
 .seg button.on { border-color:var(--teal); background:#dff7f1; }
 .note { color:#4b6b70; }
+
+.box.charSay { background:#fff7e0; border-left:4px solid #f0a43a; }
+.found.small { padding:0; }
+
+/* Uhu gaya maskot hijau tosca (owl2d.js) */
+.owl2d, #owlSvg { overflow:visible; }
+#owlSvg .lids, .owl2d .lids { transform-box:fill-box; transform-origin:center; transform:scaleY(0); animation:blink 4.2s infinite; }
+#owlSvg .wingR.wave, .owl2d .wingR.wave { transform-box:fill-box; transform-origin:0% 100%; animation:wave .6s ease-in-out infinite alternate; }
+#owlSvg .spark, .owl2d .spark { animation:twinkle 1s ease-in-out infinite alternate; }
+#owlSvg .zzz, .owl2d .zzz { animation:zzz 2s ease-in-out infinite; }
+#owlSvg .think, .owl2d .think { animation:twinkle 1.4s ease-in-out infinite alternate; }
+#owlSvg .bang { transform-box:fill-box; transform-origin:50% 100%; animation:bang .5s ease-out 3; }
+#owlSvg .ex-senang { animation:owlHop .5s ease-in-out infinite alternate; }
+#owlSvg .ex-tidur { animation:owlBob 4s ease-in-out infinite; }
+#owlSvg .ex-sedih { animation:none; transform:translateY(3px); }
+#owlSvg .ex-kaget { animation:owlJump .4s ease-out 1; }
+.owlRow .mini .owl2d { display:block; }
+.owlRow.fb { background:#fff0e0; color:#7a3a00; }
+@keyframes wave { from { transform:rotate(-12deg) } to { transform:rotate(18deg) } }
+@keyframes twinkle { from { opacity:.35 } to { opacity:1 } }
+@keyframes zzz { 0% { transform:translateY(4px); opacity:0 } 50% { opacity:1 } 100% { transform:translateY(-6px); opacity:0 } }
+@keyframes bang { 0% { transform:scale(.4) } 60% { transform:scale(1.25) } 100% { transform:scale(1) } }
+@keyframes owlHop { from { transform:translateY(0) } to { transform:translateY(-6px) } }
+@keyframes owlJump { 0% { transform:translateY(0) scale(1) } 40% { transform:translateY(-8px) scale(1.06) } 100% { transform:translateY(0) scale(1) } }

@@ -318,7 +318,6 @@ export const GLB_MODELS = {
   '3b': { url: './models/props/metal_trash_can.glb', h: 0.7 },  // Poly Haven CC0
   '3c': { url: './models/props/barrel_01.glb', h: 0.75 },       // Poly Haven CC0
 };
-export const OWL_GLB = { url: './models/animals/uhu.glb', h: 1.6, owl: true }; // Sketchfab CC BY, Innovation Studio
 export const GLB_ITEMS = { // indeks ITEM: 1 kantong plastik, 2 kaleng, 4 botol
   1: { url: './models/props/trashbag.glb', h: 0.75 },
   2: { url: './models/props/can_rusted.glb', h: 0.55 },
@@ -421,7 +420,64 @@ function swapPart(part, spec) {
   });
 }
 export function buildItem(k) { const i = k % ITEM.length; return withGLB(GLB_ITEMS[i], ITEM[i]()); }
-export function buildMission(id) { return withGLB(GLB_MODELS[id], (MISSION[id] || tree)()); }
+export function buildMission(id) {
+  const inner = withGLB(GLB_MODELS[id], (MISSION[id] || tree)());
+  const h = GLB_MODELS[id] && !realisticOff.v ? GLB_MODELS[id].h : 1;
+  const g = withEmotion(inner, h * 1.1 + 0.06);
+  (LIVE[id] || (LIVE[id] = new Set())).add(g);
+  return g;
+}
+
+// ---------- Emosi karakter ----------
+// Semua model misi yang sedang tampil (dunia 3D + pratinjau panel), agar emosi tampil di keduanya.
+const LIVE = {};
+export function emoteMission(id, kind) {
+  for (const g of LIVE[id] || []) { if (g.parent) g.userData.emote(kind); else LIVE[id].delete(g); }
+}
+const EMO = { kaget: '❗', senang: '😊', sedih: '😢', terimakasih: '💖' };
+const emoTex = {};
+function emoSprite(kind) {
+  if (!emoTex[kind]) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const c = cv.getContext('2d');
+    c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.arc(64, 60, 52, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.moveTo(50, 104); c.lineTo(64, 126); c.lineTo(78, 104); c.fill();
+    c.font = '64px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(EMO[kind], 64, 64);
+    emoTex[kind] = new THREE.CanvasTexture(cv); emoTex[kind].colorSpace = THREE.SRGBColorSpace;
+  }
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: emoTex[kind], transparent: true, depthTest: false }));
+  sp.renderOrder = 10; sp.scale.setScalar(0.3); return sp;
+}
+// Bungkus model: dunia 3D mengatur posisi/arah bungkus, emosi menggerakkan model di dalamnya.
+//  kaget: melompat kecil & membesar sesaat · senang: melompat-lompat & berputar sedikit
+//  sedih: menunduk, mengecil, pelan · terimakasih: membungkuk dua kali lalu melompat
+function withEmotion(inner, top = 1.2) {
+  const g = group();
+  Object.defineProperty(g.userData, 'realistic', { get: () => inner.userData.realistic, enumerable: true });
+  g.add(inner);
+  let emo = null, icon = null, now = 0;
+  g.userData.emote = (kind) => {
+    if (icon) g.remove(icon);
+    icon = emoSprite(kind); icon.position.y = top; g.add(icon);
+    emo = { kind, t0: null };
+  };
+  g.userData.anims.push((t) => {
+    now = t;
+    inner.userData.anim && inner.userData.anim(t);
+    inner.position.y = 0; inner.rotation.set(0, 0, 0); inner.scale.setScalar(1);
+    if (!emo) return;
+    if (emo.t0 == null) emo.t0 = t;
+    const e = t - emo.t0, dur = emo.kind === 'sedih' ? 3 : 2.6;
+    if (e > dur) { emo = null; if (icon) { g.remove(icon); icon = null; } return; }
+    const fade = Math.min(1, (dur - e) / 0.4);
+    if (icon) { icon.position.y = top + Math.min(e, 0.3) * 0.4 + Math.sin(e * 4) * 0.03; icon.material.opacity = fade; icon.scale.setScalar(0.3 * Math.min(1, e / 0.15)); }
+    if (emo.kind === 'kaget') { const k = Math.max(0, 1 - e / 0.5); inner.position.y = Math.sin(Math.min(1, e / 0.35) * Math.PI) * 0.12; inner.scale.setScalar(1 + k * 0.12); }
+    else if (emo.kind === 'senang') { inner.position.y = Math.abs(Math.sin(e * 7)) * 0.1 * fade; inner.rotation.y = Math.sin(e * 5) * 0.35 * fade; }
+    else if (emo.kind === 'sedih') { const k = Math.min(1, e / 0.5) * fade; inner.rotation.x = 0.28 * k; inner.scale.set(1, 1 - 0.07 * k, 1); inner.rotation.z = Math.sin(e * 1.5) * 0.04 * k; }
+    else if (emo.kind === 'terimakasih') { const bow = e < 1.6 ? Math.max(0, Math.sin(e / 0.8 * Math.PI)) : 0; inner.rotation.x = bow * 0.35; inner.position.y = e >= 1.6 ? Math.abs(Math.sin((e - 1.6) * 7)) * 0.1 * fade : 0; }
+  });
+  return g;
+}
 
 
 // ---------- Burung hantu Uhu ----------
@@ -472,20 +528,7 @@ function buildOwlProc() {
   return g;
 }
 
-// Uhu semi-realistis (hasil pindai). Saat bicara: badan memantul dan sedikit membungkuk.
-export function buildOwl() {
-  const g = withGLB(OWL_GLB, buildOwlProc());
-  g.userData.talk = 0;
-  const proc = g.children[0];
-  g.userData.anims.push((t) => {
-    if (proc) proc.userData.talk = g.userData.talk; // model lama tetap bisa bicara
-    const talking = g.userData.talk > t, c = g.children[0];
-    if (!c || c === proc) return;
-    c.position.y = talking ? Math.abs(Math.sin(t * 9)) * 0.03 : Math.sin(t * 2) * 0.01;
-    c.rotation.y = Math.sin(t * 0.45) * 0.25; c.rotation.x = talking ? Math.sin(t * 7) * 0.03 : 0;
-  });
-  return g;
-}
+export const buildOwl = buildOwlProc; // cadangan 3D lama; pemandu kini maskot 2D (owl2d.js)
 
 // ---------- Elemen pendukung ----------
 let shadowTex = null;
