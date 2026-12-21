@@ -192,9 +192,11 @@ function bottleRiver() {
   const fish = new THREE.Group(); fish.add(sphere(0.06, 0xff9a3c, 0, 0, 0, 1.6, 0.8, 0.6));
   const fin = cone(0.05, 0.08, 0xff9a3c, -0.12, 0, 0, 4); fin.rotation.z = Math.PI / 2; fish.add(fin);
   fish.position.set(-0.25, 0.03, 0.2); g.add(fish);
+  // Botol plastik semi-realistis (Sketchfab CC BY, RoutineStudio); botol buatan kode dipakai bila gagal dimuat.
+  swapPart(b, { url: './models/props/botol_sungai.glb', h: 0.5, fit: 'len', mat: (m) => { m.transparent = false; m.alphaTest = 0.15; m.depthWrite = true; m.color.multiplyScalar(1.3); }, after: (p) => { p.rotation.z = 0; p.scale.setScalar(1); p.userData.dy = -0.04; } });
   swapPart(fish, { url: './models/animals/koi.glb', h: 0.38, fit: 'len', rotY: Math.PI, idle: 'swim' }); // Sketchfab CC BY, SDPM Esare
   g.userData.anims.push((t) => {
-    b.position.y = 0.08 + Math.sin(t * 2) * 0.02; b.rotation.y = Math.sin(t * 0.7) * 0.4;
+    b.position.y = 0.08 + (b.userData.dy || 0) + Math.sin(t * 2) * 0.02; b.rotation.y = Math.sin(t * 0.7) * 0.4;
     ripples.forEach((r, i) => { const k = ((t * 0.5 + i / 3) % 1); r.scale.setScalar(0.5 + k * 2); r.material.opacity = 0.5 * (1 - k); });
     fish.position.x = Math.sin(t * 0.8) * 0.3; fish.rotation.y = Math.cos(t * 0.8) > 0 ? 0 : Math.PI;
   });
@@ -317,12 +319,63 @@ export const GLB_MODELS = {
   '4b': { url: './models/chars/pak_yohanes.glb', h: 1.25, face: true, rig: true }, // Sketchfab CC BY, NABEEL619
   '3b': { url: './models/props/metal_trash_can.glb', h: 0.7 },  // Poly Haven CC0
   '3c': { url: './models/props/barrel_01.glb', h: 0.75 },       // Poly Haven CC0
+  '2a': { url: './models/plants/bibit.glb', h: 0.6, mat: wilt(0.6) },   // Sketchfab CC BY, ryannsoup — bibit layu
+  '5c': { url: './models/plants/bibit.glb', h: 0.55, mat: wilt(1), prep: fallen }, // bibit yang sama, mati kering
+  '2b': { url: './models/plants/pohon.glb', h: 1.9, mat: (m) => { m.color.multiplyScalar(1.25); } }, // Sketchfab CC BY, Georgeous
+  '2c': { url: './models/plants/bunga.glb', h: 0.7 },                     // Sketchfab CC BY, hkhalif
+  '5a': { url: './models/plants/lahan.glb', h: 1.4, fit: 'len' },         // Sketchfab CC BY, Vadim_Ti
+  '5b': { url: './models/props/papan_kapur.glb', h: 1.1, prep: planSheet }, // Sketchfab CC BY, sdonyxz (tulisan diganti Rencana Aksi)
 };
 export const GLB_ITEMS = { // indeks ITEM: 1 kantong plastik, 2 kaleng, 4 botol
   1: { url: './models/props/trashbag.glb', h: 0.75 },
   2: { url: './models/props/can_rusted.glb', h: 0.55 },
-  4: { url: './models/props/plastic_bottle_gallon.glb', h: 0.7 },
+  4: { url: './models/items/botol_penyok.glb', h: 0.5, fit: 'len', rotX: Math.PI / 2, rotY: 0.6, mat: plasticBlue }, // Sketchfab CC BY, viraj chavan
+  0: { url: './models/items/gelas_kopi.glb', h: 0.4 },                  // Sketchfab CC BY, David Zerba
+  3: { url: './models/items/daun_kering.glb', h: 0.6, fit: 'len' },      // Sketchfab CC BY, Duznot
 };
+// Daun layu: warna daun & batang dipucatkan lalu diberi rona kuning (layu) atau cokelat (mati); pot tetap.
+function wilt(k) {
+  const tint = k >= 1 ? '0.62, 0.45, 0.24' : '0.95, 0.85, 0.42';
+  return (m) => {
+    if (m.name !== 'blinn1SG' && m.name !== 'pasted__lambert3SG') return; // daun & batang
+    m.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        float lum_ = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum_ * 1.6) * vec3(${tint}), ${k.toFixed(2)});`);
+    };
+    m.customProgramCacheKey = () => 'wilt' + k;
+  };
+}
+// Bibit mati: daun kering berguguran di sekitar pot.
+function fallen(pivot) {
+  for (let i = 0; i < 5; i++) {
+    const fl = leaf(0.11, 0.05, [0x8c6d3b, 0x9a7a45, 0x7a5a2e][i % 3]);
+    fl.rotation.x = -Math.PI / 2; fl.rotation.z = i * 1.7;
+    const a = i * 1.3 + 0.4; fl.position.set(Math.cos(a) * 0.3, 0.01, Math.sin(a) * 0.3); pivot.add(fl);
+  }
+}
+function plasticBlue(m) {
+  m.color.set(0xb9e2f7);
+  m.transparent = true; m.opacity = 0.82; m.roughness = 0.25; m.metalness = 0;
+}
+// Kertas "Rencana Aksi" di papan kapur (menutup tulisan kafe bawaan model).
+function planSheet(pivot) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 430;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#20262a'; c.fillRect(0, 0, 256, 430);
+  c.fillStyle = '#f4f1e4'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.fillText('Rencana', 128, 70); c.fillText('Aksi', 128, 112);
+  c.textAlign = 'left'; c.font = 'bold 24px sans-serif';
+  [['#9fe08a', 'Apa: tanam pohon'], ['#ffe27a', 'Di mana: sekolah'], ['#8fd3ff', 'Kapan: Jumat'], ['#ffb3c7', 'Siapa: kelas 6']]
+    .forEach(([col, t], i) => { c.fillStyle = col; c.fillText('✔ ' + t, 16, 190 + i * 50); });
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
+  for (const s of [1, -1]) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(SHEET.w, SHEET.h), mat);
+    p.position.set(0, SHEET.y, s * SHEET.z); p.rotation.x = -s * SHEET.tilt; if (s < 0) p.rotation.y = Math.PI;
+    pivot.add(p);
+  }
+}
+const SHEET = { w: 0.47, h: 0.8, y: 0.56, z: 0.13, tilt: 0.21 };
 const glbCache = new Map();
 export function loadGLB(url) {
   if (!glbCache.has(url)) glbCache.set(url, new GLTFLoader().loadAsync(url).catch(e => { console.warn('Model GLB gagal dimuat:', url, e); return null; }));
@@ -349,6 +402,8 @@ function humanIdle(m, pivot) {
 function placeGLB(gltf, spec) {
   const m = cloneSkinned(gltf.scene);
   if (spec.rotY) m.rotation.y = spec.rotY;
+  if (spec.rotX) m.rotation.x = spec.rotX;
+  if (spec.mat) m.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); spec.mat(o.material, o); } }); // warna khusus per misi
   m.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(m), size = box.getSize(new V3()), c = box.getCenter(new V3());
   const k = spec.h / (spec.fit === 'len' ? Math.max(size.x, size.z) : size.y);
@@ -361,6 +416,7 @@ function placeGLB(gltf, spec) {
     }
   });
   if (spec.rig) humanIdle(m, pivot);
+  if (spec.prep) spec.prep(pivot, m);
   const clip = spec.anim && gltf.animations.find(a => a.name === spec.anim) || (spec.anim && gltf.animations[0]);
   if (clip) {
     const mixer = new THREE.AnimationMixer(m); mixer.clipAction(clip).play();
@@ -415,6 +471,7 @@ function swapPart(part, spec) {
     const pivot = placeGLB(gltf, spec);
     if (spec.idle) pivot.userData.anims.push(IDLE[spec.idle](pivot));
     part.clear(); part.add(pivot);
+    if (spec.after) spec.after(part);
     const parent = part.parent;
     if (parent && parent.userData.anims) parent.userData.anims.push((t) => pivot.userData.anim(t));
   });
