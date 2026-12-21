@@ -3,6 +3,7 @@
 // group.userData.anim(t) dipanggil tiap frame untuk animasi diam.
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from './lib/addons/utils/SkeletonUtils.js';
 
 const V2 = THREE.Vector2, V3 = THREE.Vector3;
 const matCache = new Map();
@@ -191,6 +192,7 @@ function bottleRiver() {
   const fish = new THREE.Group(); fish.add(sphere(0.06, 0xff9a3c, 0, 0, 0, 1.6, 0.8, 0.6));
   const fin = cone(0.05, 0.08, 0xff9a3c, -0.12, 0, 0, 4); fin.rotation.z = Math.PI / 2; fish.add(fin);
   fish.position.set(-0.25, 0.03, 0.2); g.add(fish);
+  swapPart(fish, { url: './models/animals/koi.glb', h: 0.38, fit: 'len', rotY: Math.PI }); // Sketchfab CC BY, SDPM Esare
   g.userData.anims.push((t) => {
     b.position.y = 0.08 + Math.sin(t * 2) * 0.02; b.rotation.y = Math.sin(t * 0.7) * 0.4;
     ripples.forEach((r, i) => { const k = ((t * 0.5 + i / 3) % 1); r.scale.setScalar(0.5 + k * 2); r.material.opacity = 0.5 * (1 - k); });
@@ -308,10 +310,15 @@ const ITEM = [cup, plasticBag, can, dryLeaf, bottle];
 // Jika file gagal dimuat, model buatan kode tetap dipakai.
 // Sumber & lisensi tiap file: lihat KREDIT.md
 export const GLB_MODELS = {
+  '1a': { url: './models/animals/kucing.glb', h: 0.55, face: true, anim: 'Take 001', rotY: -Math.PI / 2 }, // Sketchfab CC BY, Evil_Katz
+  '1b': { url: './models/animals/burung_pipit.glb', h: 0.4, face: true, rotY: -Math.PI / 2 },             // Sketchfab CC BY, Chenchanchong
+  '1c': { url: './models/animals/ayam.glb', h: 0.6, face: true, rotY: -Math.PI / 2 },                       // Sketchfab CC BY, 3Dima (Hdjusj)
   '4a': { url: './models/busiti.glb', h: 1.2, face: true }, // Bu Siti (Meshy AI, dirampingkan ±28 rb segitiga)
+  '4b': { url: './models/chars/pak_yohanes.glb', h: 1.25, face: true, rig: true }, // Sketchfab CC BY, NABEEL619
   '3b': { url: './models/props/metal_trash_can.glb', h: 0.7 },  // Poly Haven CC0
   '3c': { url: './models/props/barrel_01.glb', h: 0.75 },       // Poly Haven CC0
 };
+export const OWL_GLB = { url: './models/animals/uhu.glb', h: 1.6, owl: true }; // Sketchfab CC BY, Innovation Studio
 export const GLB_ITEMS = { // indeks ITEM: 1 kantong plastik, 2 kaleng, 4 botol
   1: { url: './models/props/trashbag.glb', h: 0.75 },
   2: { url: './models/props/can_rusted.glb', h: 0.55 },
@@ -319,23 +326,59 @@ export const GLB_ITEMS = { // indeks ITEM: 1 kantong plastik, 2 kaleng, 4 botol
 };
 const glbCache = new Map();
 export function loadGLB(url) {
-  if (!glbCache.has(url)) glbCache.set(url, new GLTFLoader().loadAsync(url).then(g => g.scene).catch(e => { console.warn('Model GLB gagal dimuat:', url, e); return null; }));
+  if (!glbCache.has(url)) glbCache.set(url, new GLTFLoader().loadAsync(url).catch(e => { console.warn('Model GLB gagal dimuat:', url, e); return null; }));
   return glbCache.get(url);
+}
+// Gerak diam untuk karakter berangka tulang tanpa klip animasi: lengan diturunkan dari pose A,
+// napas, dan kepala menoleh pelan.
+function humanIdle(m, pivot) {
+  const b = {}; m.traverse(o => { if (o.isBone) { const k = o.name.replace(/_\d+$/, ''); if (!b[k]) b[k] = o; } });
+  if (!b.LeftArm || !b.RightArm) return;
+  const base = {}; for (const k in b) base[k] = b[k].rotation.clone();
+  pivot.userData.anims.push((t) => {
+    const sw = Math.sin(t * 1.3) * 0.04;
+    b.LeftArm.rotation.y = base.LeftArm.y + 1.6 + sw;
+    b.RightArm.rotation.y = base.RightArm.y - 1.6 + sw;
+    if (b.LeftForeArm) b.LeftForeArm.rotation.z = base.LeftForeArm.z + 0.3;
+    if (b.RightForeArm) b.RightForeArm.rotation.z = base.RightForeArm.z - 0.3;
+    if (b.Spine2) b.Spine2.rotation.x = base.Spine2.x + Math.sin(t * 1.6) * 0.02;
+    if (b.Head) { b.Head.rotation.y = base.Head.y + Math.sin(t * 0.6) * 0.25; b.Head.rotation.x = base.Head.x + Math.sin(t * 0.9) * 0.05; }
+  });
+}
+// Salin model GLB (aman untuk model berangka tulang), samakan tingginya, dan putar animasinya bila ada.
+// Mengembalikan pivot (THREE.Group) dengan userData.anim(t).
+function placeGLB(gltf, spec) {
+  const m = cloneSkinned(gltf.scene);
+  if (spec.rotY) m.rotation.y = spec.rotY;
+  m.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(m), size = box.getSize(new V3()), c = box.getCenter(new V3());
+  const k = spec.h / (spec.fit === 'len' ? Math.max(size.x, size.z) : size.y);
+  const pivot = group(); const inner = new THREE.Group(); inner.add(m); pivot.add(inner);
+  inner.scale.setScalar(k); inner.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+  m.traverse(o => {
+    if (o.isMesh) {
+      if (!o.geometry.attributes.normal) { o.geometry.computeVertexNormals(); o.material.flatShading = false; } // hasil pindai tanpa normal
+      o.material.vertexColors = !!o.geometry.attributes.color; o.material.needsUpdate = true; o.frustumCulled = false;
+    }
+  });
+  if (spec.rig) humanIdle(m, pivot);
+  const clip = spec.anim && gltf.animations.find(a => a.name === spec.anim) || (spec.anim && gltf.animations[0]);
+  if (clip) {
+    const mixer = new THREE.AnimationMixer(m); mixer.clipAction(clip).play();
+    let last = null;
+    pivot.userData.anims.push((t) => { const dt = last == null ? 0 : Math.min(0.1, Math.max(0, t - last)); last = t; mixer.update(dt * (spec.speed || 1)); });
+  }
+  return pivot;
 }
 export const realisticOff = { v: /[?&]model=lama/.test(location.search) };
 function withGLB(spec, fallback) {
   if (!spec || realisticOff.v) return fallback;
   const g = group((t) => cur.userData.anim && cur.userData.anim(t));
   let cur = fallback; g.add(fallback);
-  loadGLB(spec.url).then((scene) => {
-    if (!scene) return;
-    const m = scene.clone(true);
-    const box = new THREE.Box3().setFromObject(m), size = box.getSize(new V3()), c = box.getCenter(new V3());
-    const k = spec.h / size.y;
-    m.scale.setScalar(k); m.position.set(-c.x * k, -box.min.y * k, -c.z * k);
-    m.traverse(o => { if (o.isMesh) { o.material.vertexColors = !!o.geometry.attributes.color; o.material.needsUpdate = true; } });
-    const pivot = group(); pivot.add(m); pivot.userData.realistic = !!spec.face;
-    if (spec.face) pivot.userData.anims.push((t) => { // napas & ayunan halus (model belum punya rangka tulang)
+  loadGLB(spec.url).then((gltf) => {
+    if (!gltf) return;
+    const pivot = placeGLB(gltf, spec); pivot.userData.realistic = !!spec.face;
+    if (spec.face && !spec.anim && !spec.rig) pivot.userData.anims.push((t) => { // napas & ayunan halus (model tanpa rangka tulang)
       pivot.scale.set(1, 1 + Math.sin(t * 1.6) * 0.006, 1);
       pivot.rotation.y = Math.sin(t * 0.45) * 0.12;
     });
@@ -343,12 +386,23 @@ function withGLB(spec, fallback) {
   });
   return g;
 }
+// Ganti satu bagian model buatan kode (mis. ikan di sungai) dengan model GLB; bagian lama tetap dipakai bila gagal.
+function swapPart(part, spec) {
+  if (realisticOff.v) return;
+  loadGLB(spec.url).then((gltf) => {
+    if (!gltf) return;
+    const pivot = placeGLB(gltf, spec);
+    part.clear(); part.add(pivot);
+    const parent = part.parent;
+    if (parent && parent.userData.anims) parent.userData.anims.push((t) => pivot.userData.anim(t));
+  });
+}
 export function buildItem(k) { const i = k % ITEM.length; return withGLB(GLB_ITEMS[i], ITEM[i]()); }
 export function buildMission(id) { return withGLB(GLB_MODELS[id], (MISSION[id] || tree)()); }
 
 
 // ---------- Burung hantu Uhu ----------
-export function buildOwl() {
+function buildOwlProc() {
   const g = group();
   const brown = 0x8a5a2e, dark = 0x6a4322, cream = 0xf2dcae;
   const body = new THREE.Group(); g.add(body);
@@ -391,6 +445,21 @@ export function buildOwl() {
     const talking = g.userData.talk > t;
     wings.forEach((w, i) => w.rotation.z = (i ? -1 : 1) * (talking ? 0.2 + Math.abs(Math.sin(t * 9)) * 0.7 : 0.05));
     beak.rotation.x = Math.PI / 2 + 0.6 + (talking ? Math.abs(Math.sin(t * 14)) * 0.2 : 0);
+  });
+  return g;
+}
+
+// Uhu semi-realistis (hasil pindai). Saat bicara: badan memantul dan sedikit membungkuk.
+export function buildOwl() {
+  const g = withGLB(OWL_GLB, buildOwlProc());
+  g.userData.talk = 0;
+  const proc = g.children[0];
+  g.userData.anims.push((t) => {
+    if (proc) proc.userData.talk = g.userData.talk; // model lama tetap bisa bicara
+    const talking = g.userData.talk > t, c = g.children[0];
+    if (!c || c === proc) return;
+    c.position.y = talking ? Math.abs(Math.sin(t * 9)) * 0.03 : Math.sin(t * 2) * 0.01;
+    c.rotation.y = Math.sin(t * 0.45) * 0.25; c.rotation.x = talking ? Math.sin(t * 7) * 0.03 : 0;
   });
   return g;
 }
