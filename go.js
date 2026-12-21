@@ -4,16 +4,16 @@
 import { LEVELS } from './levels.js';
 import { DALIL } from './dalil.js';
 import * as PG from './progres.js';
+import { CHAR } from './characters.js';
+import { play } from './sfx.js';
+import { owlInner, owlSVG } from './owl2d.js';
 
 // Lapisan 3D (three.js). Bila WebGL tidak ada, game kembali ke tampilan emoji 2D.
 let W3 = null, owlStage = null, prevStage = null, prevCanvas = null, mod3d = null;
 try {
   mod3d = await import('./world3d.js');
   W3 = mod3d.createWorld(document.getElementById('gl3d'));
-  owlStage = mod3d.createStage(document.getElementById('owl3d'), 90, 104, { fov: 28, cam: [0, 0.9, 4.4], look: [0, 0.78, 0] });
-  owlStage.set(mod3d.buildOwl());
-  document.getElementById('owl3d').classList.remove('hidden');
-  document.getElementById('owlSvg').classList.add('hidden');
+  // Uhu kini maskot 2D bergaya hijau tosca (owl2d.js) dengan 7 ekspresi; panggung 3D burung hantu tidak dipakai.
 } catch (e) { console.warn('3D tidak tersedia, pakai tampilan 2D', e); W3 = null; }
 
 const $ = (id) => document.getElementById(id);
@@ -207,7 +207,7 @@ function maybeSpawnMission() {
   if (!p) p = { x: -S.P.x * 0.6, y: -S.P.y * 0.6 };
   sp.missions.push({ id: next.id, x: p.x, y: p.y, t: Date.now() });
   sp.walk = 0; sp.first = false; persist();
-  owlSay('Uhu! Aku merasakan ada yang butuh bantuan di suatu tempat di area bermain. Jelajahi pelan-pelan, ia baru terlihat kalau kamu sudah dekat!', 8000);
+  owlSay('Uhu! Aku merasakan ada yang butuh bantuan di suatu tempat di area bermain. Jelajahi pelan-pelan, ia baru terlihat kalau kamu sudah dekat!', 8000, true, 'berpikir');
   if (navigator.vibrate) navigator.vibrate([60, 50, 60]);
   updateHUD();
 }
@@ -414,24 +414,25 @@ function maybeLevelIntro() {
     <h2>Bab ${lv.id}: ${lv.nameId}</h2>
     <div class="chipRow"><span class="chip">❗ 3 misi bertahap</span><span class="chip">🚶 ±${Math.round(PG.walkNeed(R()))} m per misi</span><span class="chip xp">⭐ s.d. ${PG.XP.mission + PG.XP.firstTry + PG.XP.calm[2] + PG.XP.discover} XP/misi</span></div>
     <p><b>Fokus:</b> ${lv.focus}</p>
-    <div class="owlRow"><span class="mini">🦉</span><div><b>Uhu:</b> ${say}</div></div>
+    <div class="owlRow"><span class="mini">${owlSVG('menyapa', 40)}</span><div><b>Uhu:</b> ${say}</div></div>
     <div class="box aman">🛡️ ${lv.safety}</div>
     <button class="listen" id="lsn">🔊 Dengarkan Uhu</button>
     <button class="btn utama" id="go">Ayo jelajah!</button>`);
   speak(say);
   $('lsn').onclick = () => speak(say, true);
-  $('go').onclick = () => { save.intro[lv.id] = true; persist(); closePanel(); stopSpeak(); owlSay('Ayo jalan-jalan! Aku akan memberi tahu kalau ada sesuatu di dekatmu.', 6000); };
+  $('go').onclick = () => { save.intro[lv.id] = true; persist(); closePanel(); stopSpeak(); owlSay('Ayo jalan-jalan! Aku akan memberi tahu kalau ada sesuatu di dekatmu.', 6000, true, 'menyapa'); };
 }
 
 // Temukan misi: dekati dengan tenang (ketuk saat lingkaran mengecil), lalu kerjakan tantangan
 function openEncounter(m) {
   const c = challengeById(m.id);
   const say = `Kamu menemukan ${c.name}! Dekati dengan tenang. Ketuk saat lingkaran hijau mengecil.`;
-  speak(say);
+  speak([charLine(m.id, 'near'), say]);
   showPanel(`<h2>${c.name}</h2>
+    ${charBox(m.id, 'near')}
     <div class="calmWrap" id="calmWrap"><div class="calmTarget"></div><div class="found" id="itmBox"><span class="itm tap" id="itm">${c.icon}</span></div><div class="calmRing" id="calmRing"></div></div>
     <div class="calmMsg" id="calmMsg"></div>
-    <div class="owlRow"><span class="mini">🦉</span><div><b>Uhu:</b> Hewan dan orang yang butuh bantuan perlu didekati dengan tenang. Ketuk <b>saat lingkaran hijau sekecil mungkin</b>.</div></div>
+    <div class="owlRow"><span class="mini">${owlSVG('berpikir', 40)}</span><div><b>Uhu:</b> Hewan dan orang yang butuh bantuan perlu didekati dengan tenang. Ketuk <b>saat lingkaran hijau sekecil mungkin</b>.</div></div>
     <div class="row">
       <button class="btn kedua" id="later">Nanti saja</button>
       <button class="btn utama" id="help">🤲 Dekati dengan tenang</button>
@@ -444,10 +445,12 @@ function openEncounter(m) {
     const msg = $('calmMsg');
     if (r < 0) {
       msg.className = 'calmMsg no'; msg.textContent = 'Terlalu terburu-buru! Tarik napas, coba lagi.';
+      react(c.id, 'kaget');
       if (navigator.vibrate) navigator.vibrate(30);
       return;
     }
     S.calm.done = true;
+    react(c.id, 'senang');
     msg.className = 'calmMsg ok'; msg.textContent = ['Baik!', 'Hebat!', 'Luar biasa!'][r] + ` +${PG.XP.calm[r]} XP`;
     if (navigator.vibrate) navigator.vibrate([40, 30, 40]);
     setTimeout(() => showChallenge(c, save.done[c.id] ? 0 : PG.XP.calm[r]), 900);
@@ -455,6 +458,7 @@ function openEncounter(m) {
   $('help').onclick = tryCalm;
   $('itm').onclick = tryCalm;
   mountPreview(c.id, tryCalm);
+  setTimeout(() => react(c.id, 'kaget'), 300);
   $('later').onclick = closePanel;
 }
 // lingkaran mengecil 1 → 0,35 lalu mulai lagi (siklus makin cepat sedikit tiap putaran)
@@ -477,11 +481,13 @@ function showChallenge(c, calmXp = 0) {
   const opts = shuffle(c.options);
   speak(c.situation);
   showPanel(`<h2>${c.icon} ${c.name}</h2>
+    <div class="found small" id="itmBox"></div>
     <p>${c.situation}</p>
     <button class="listen" id="lsn">🔊 Dengarkan</button>
     <div id="opts">${opts.map((o, i) => `<button class="opt" data-i="${i}">${o.t}</button>`).join('')}</div>
     <div id="fb"></div>`);
   $('lsn').onclick = () => speak(c.situation + ' Pilihannya: ' + opts.map((o, i) => (i + 1) + '. ' + o.t).join(' '), true);
+  mountPreview(c.id, null, 130);
   document.querySelectorAll('.opt').forEach(btn => btn.onclick = () => {
     const o = opts[+btn.dataset.i];
     if (o.ok) {
@@ -497,9 +503,10 @@ function showChallenge(c, calmXp = 0) {
       const D = DALIL[c.id];
       const intro = D ? (D.jenis === 'Hadis' ? 'Rasulullah saw. bersabda' : 'Allah swt. berfirman') : '';
       const sayOk = `MasyaAllah, tepat! ${c.lesson}` + (D ? ` ${intro}: ${D.arti} ${D.sumber.replace('QS.', 'Quran surat').replace('HR.', 'Hadis riwayat')}. ${D.jelas}` : '');
-      speak(sayOk);
-      showPanel(`<div class="found"><span class="itm">${c.doneIcon}</span></div>
+      speak([charLine(c.id, 'thanks'), sayOk]);
+      showPanel(`<div class="found" id="itmBox"><span class="itm">${c.doneIcon}</span></div>
         <h2>MasyaAllah, tepat!</h2>
+        ${charBox(c.id, 'thanks')}
         ${first ? `<div class="chipRow"><span class="chip xp">⭐ +${PG.XP.mission} misi</span>${tries === 0 ? `<span class="chip xp">🎯 +${PG.XP.firstTry} tepat pertama</span>` : ''}${calmXp ? `<span class="chip xp">🤲 +${calmXp} tenang</span>` : ''}</div>` : ''}
         <div class="box ok">✅ ${o.t}</div>
         <p>${c.lesson}</p>
@@ -507,19 +514,24 @@ function showChallenge(c, calmXp = 0) {
           <div class="arab" lang="ar">${D.arab}</div>
           <div class="arti">“${D.arti}”</div>
           <div class="sumber">(${D.sumber})</div>
-          <div class="owlRow"><span class="mini">🦉</span><div><b>Penjelasan Uhu:</b> ${D.jelas}</div></div></div>` : ''}
+          <div class="owlRow"><span class="mini">${owlSVG('senang', 40)}</span><div><b>Penjelasan Uhu:</b> ${D.jelas}</div></div></div>` : ''}
         <button class="listen" id="lsn2">🔊 Dengarkan penjelasan</button>
         <div class="box aman">🛡️ <b>Tetap aman:</b> ${c.safety}</div>
         <div class="box diskusi">💬 <b>Diskusikan:</b> ${c.discuss}</div>
         <button class="btn utama" id="next">Lanjut menjelajah</button>`);
-      $('lsn2').onclick = () => speak(sayOk, true);
+      $('lsn2').onclick = () => speak([charLine(c.id, 'thanks'), sayOk], true);
+      mountPreview(c.id, null, 170);
+      setOwl('senang', 6000);
+      setTimeout(() => react(c.id, 'terimakasih'), 250);
       if (xpGot) setTimeout(() => gainXP(xpGot, { x: W / 2, y: H * 0.3 }), 300);
       $('next').onclick = () => { stopSpeak(); afterChallenge(); };
     } else {
       tries++;
       btn.classList.add('salah'); btn.disabled = true;
-      $('fb').innerHTML = `<div class="box fb">🦉 <b>Uhu:</b> ${o.fb} <br><b>Coba pilih lagi.</b></div>`;
-      speak(o.fb + ' Coba pilih lagi.');
+      $('fb').innerHTML = `${charBox(c.id, 'sadLine')}<div class="owlRow fb"><span class="mini">${owlSVG('sedih', 40)}</span><div><b>Uhu:</b> ${o.fb} <br><b>Coba pilih lagi.</b></div></div>`;
+      setOwl('sedih', 5000);
+      speak([charLine(c.id, 'sadLine'), o.fb + ' Coba pilih lagi.']);
+      react(c.id, 'sedih');
     }
   });
 }
@@ -559,7 +571,7 @@ function showLocked() {
       <div class="stat"><b>🚶 +${PG.XP.walk}</b><small>tiap ${PG.WALK_XP_EVERY} m berjalan</small></div>
       <div class="stat"><b>🛍️</b><small>kantong untuk memungut sampah</small></div>
     </div>
-    <div class="owlRow"><span class="mini">🦉</span><div><b>Uhu:</b> Sambil menunggu, ayo bersihkan area bermain! Sampah muncul sedikit demi sedikit. Kalau kantongmu habis, isi lagi di Pos Hijau.</div></div>
+    <div class="owlRow"><span class="mini">${owlSVG('diam', 40)}</span><div><b>Uhu:</b> Sambil menunggu, ayo bersihkan area bermain! Sampah muncul sedikit demi sedikit. Kalau kantongmu habis, isi lagi di Pos Hijau.</div></div>
     <button class="btn utama" id="ok">Ayo jelajah!</button>`);
   $('ok').onclick = closePanel;
 }
@@ -675,7 +687,7 @@ function showMenu() {
     <div class="box aman">🛡️ Main bersama orang dewasa, berhenti sebelum melihat layar, tetap di dalam lingkaran kuning, jauhi jalan raya, kolam, dan tangga.</div>
     <p style="font-size:13px">📖 Kutipan ayat dan hadis sebaiknya diperiksa guru PAI sebelum dipakai di kelas.</p>
     <details style="font-size:12px;margin:6px 0"><summary>🎨 Kredit model 3D</summary>
-      <p>Bu Siti: dibuat dengan Meshy AI.<br>Tong sampah (GurJas Studios), drum (Jorge Camacho), kantong sampah (Benny Weimer), jeriken & kaleng (Rahul Chaudhary): Poly Haven, lisensi CC0.<br>Dari Sketchfab, lisensi CC BY 4.0 (creativecommons.org/licenses/by/4.0), sudah dirampingkan dan diubah ukurannya: Uhu = "Great Horned Owl" oleh Innovation Studio; Pak Yohanes = "Casual Man -RIGGED-" oleh NABEEL619; kucing = "An Animated Cat" oleh Evil_Katz; burung = "Sparrow" oleh Chenchanchong; ayam = "Realistic Brown Chicken Hen" oleh 3Dima (Hdjusj); ikan = "Koi Fish" oleh SDPM Esare.<br>Model lain dibuat dengan kode.</p></details>
+      <p>Bu Siti: dibuat dengan Meshy AI.<br>Tong sampah (GurJas Studios), drum (Jorge Camacho), kantong sampah (Benny Weimer), kaleng (Rahul Chaudhary): Poly Haven, lisensi CC0.<br>Dari Sketchfab, lisensi CC BY 4.0 (creativecommons.org/licenses/by/4.0), sudah dirampingkan dan diubah ukurannya: Pak Yohanes = "Casual Man -RIGGED-" oleh NABEEL619; kucing = "An Animated Cat" oleh Evil_Katz; burung = "Sparrow" oleh Chenchanchong; ayam = "Realistic Brown Chicken Hen" oleh 3Dima (Hdjusj); ikan = "Koi Fish" oleh SDPM Esare; bibit = "Redbud Tree Seedling" oleh ryannsoup; pohon = "Linden tree" oleh Georgeous; bunga = "Spring Lungwort flowering plants" oleh hkhalif; lahan = "Empty garden" oleh Vadim_Ti; papan = "Chalkboard menu stand" oleh sdonyxz; botol di sungai = "Plastic Water Bottle" oleh RoutineStudio; gelas = "Coffee Shop Cup" oleh David Zerba; daun = "Autumn Leaves" oleh Duznot; botol penyok = "Crushed Plastic Bottle" oleh viraj chavan.<br>Uhu: maskot 2D digambar ulang dengan gaya maskot Si Dagu (aplikasi SIDAGU milik pemilik proyek).<br>Bunyi hewan & emosi: dibuat sendiri dengan Web Audio (sintetis), tanpa rekaman pihak ketiga. Suara bicara: suara bawaan HP (speechSynthesis).<br>Model lain dibuat dengan kode.</p></details>
     <button class="btn utama" id="m1">Lanjut main</button>
     <button class="btn kedua" id="m2">Pindahkan area bermain ke sini</button>
     <button class="btn kedua" id="m3">Ke layar awal</button>
@@ -1156,7 +1168,8 @@ function updateReveal(t) {
         const c = challengeById(o.id);
         if (!save.seen[o.id]) { save.seen[o.id] = 1; gainXP(PG.XP.discover, { x: W / 2, y: H * 0.35 }, '👀'); }
         updateNearby();
-        owlSay(`Uhu! Lihat, ada ${c.name} di dekatmu! Arahkan kamera ke sekeliling untuk menemukannya.`, 7000);
+        owlSay(`Uhu! Lihat, ada ${c.name} di dekatmu! Arahkan kamera ke sekeliling untuk menemukannya.`, 7000, true, 'kaget');
+        setTimeout(() => react(o.id, 'kaget'), 400); // tunggu model muncul
         if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
       }
     } else if (S.revealed[key] && d > rr + 4) delete S.revealed[key];
@@ -1164,7 +1177,7 @@ function updateReveal(t) {
   }
   if (nearestHidden < rr * 2.2 && t - S.lastHint > 25000 && !S.modal) {
     S.lastHint = t; S.lastTip = t;
-    owlSay('Uhu… aku merasakan ada yang butuh bantuan tidak jauh dari sini. Terus berjalan pelan dan perhatikan sekitarmu!', 7000);
+    owlSay('Uhu… aku merasakan ada yang butuh bantuan tidak jauh dari sini. Terus berjalan pelan dan perhatikan sekitarmu!', 7000, true, 'berpikir');
   } else if (t - S.lastTip > 70000 && !S.modal) {
     S.lastTip = t;
     owlSay(OWL_TIPS[Math.floor(Math.random() * OWL_TIPS.length)], 6000);
@@ -1180,7 +1193,23 @@ const OWL_TIPS = [
 
 // ---------- Uhu & suara ----------
 let owlT = 0;
-function owlSay(text, ms = 6000, voice = true) {
+// Ekspresi Uhu di pojok layar. Kembali ke "diam" setelah ms; "tidur" bila pemain lama tidak bergerak.
+let owlExpr = '', owlExprT = 0;
+function setOwl(ex, ms = 0) {
+  if (ex !== owlExpr) { $('owlSvg').innerHTML = owlInner(ex); owlExpr = ex; }
+  clearTimeout(owlExprT); if (ms) owlExprT = setTimeout(() => setOwl('diam'), ms);
+}
+setOwl('diam');
+let lastActive = Date.now(), lastPos = '';
+const wake = () => { lastActive = Date.now(); if (owlExpr === 'tidur') setOwl('menyapa', 2500); };
+['pointerdown', 'keydown'].forEach(e => addEventListener(e, wake, { passive: true }));
+setInterval(() => {
+  const pos = S.P ? S.P.x.toFixed(0) + ',' + S.P.y.toFixed(0) : '';
+  if (pos !== lastPos) { lastPos = pos; wake(); }
+  if (S.mode && !S.modal && Date.now() - lastActive > 45000 && owlExpr === 'diam') setOwl('tidur');
+}, 3000);
+function owlSay(text, ms = 6000, voice = true, ex = 'diam') {
+  setOwl(ex, ex === 'diam' ? 0 : ms);
   $('owlText').textContent = text;
   $('owlBubble').classList.remove('hidden');
   $('owl').classList.remove('talk'); void $('owl').offsetWidth; $('owl').classList.add('talk');
@@ -1189,21 +1218,38 @@ function owlSay(text, ms = 6000, voice = true) {
   if (owlStage && owlStage.model) owlStage.model.userData.talk = performance.now() / 1000 + Math.min(6, 1 + text.length / 18);
   if (voice && !S.modal) speak(text);
 }
-$('owl3d').addEventListener('click', () => owlSay(S.owlLast || 'Halo, aku Uhu! Ayo jelajahi sekitarmu dan temukan misi kebaikan.', 6000));
-$('owlSvg').addEventListener('click', () => owlSay(S.owlLast || 'Halo, aku Uhu! Ayo jelajahi sekitarmu dan temukan misi kebaikan.', 6000));
+$('owlSvg').addEventListener('click', () => owlSay(S.owlLast || 'Halo, aku Uhu! Ayo jelajahi sekitarmu dan temukan misi kebaikan.', 6000, true, 'menyapa'));
 let voiceId = null;
 function pickVoice() {
   const vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
   voiceId = vs.find(v => /^id/i.test(v.lang)) || vs.find(v => /indones/i.test(v.name)) || null;
 }
 if (window.speechSynthesis) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+// speak(teks) = suara pemandu (Uhu). speak([[teks, suara], teks2, …]) = beberapa pembicara berurutan;
+// suara karakter manusia memakai pitch/rate sendiri (lihat characters.js).
 function speak(text, force = false) {
   if (!window.speechSynthesis || (!save.voice && !force)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text.replace(/saw\./g, 'shallallahu alaihi wasallam').replace(/swt\./g, 'subhanahu wa taala').replace(/[“”]/g, ''));
-  u.lang = 'id-ID'; if (voiceId) u.voice = voiceId; u.rate = 0.95; u.pitch = 1.1;
-  speechSynthesis.speak(u);
+  for (const part of Array.isArray(text) ? text : [text]) {
+    const [tx, v] = Array.isArray(part) ? part : [part, null];
+    if (!tx) continue;
+    const u = new SpeechSynthesisUtterance(tx.replace(/saw\./g, 'shallallahu alaihi wasallam').replace(/swt\./g, 'subhanahu wa taala').replace(/[“”]/g, ''));
+    u.lang = 'id-ID'; if (voiceId) u.voice = voiceId; u.rate = v ? v.rate : 0.95; u.pitch = v ? v.pitch : 1.1;
+    speechSynthesis.speak(u);
+  }
 }
+// Reaksi karakter: emosi di model 3D (dunia + pratinjau) dan bunyi khas, ikut tombol suara.
+function react(id, kind) {
+  const ch = CHAR[id];
+  if (mod3d && mod3d.emoteMission) mod3d.emoteMission(id, kind);
+  if (!save.voice) return;
+  const snd = kind === 'sedih' ? (ch ? ch.sad : 'sad') : kind === 'kaget' ? (ch ? ch.sound : 'surprise') : null;
+  if (kind === 'senang' || kind === 'terimakasih') { play(kind === 'terimakasih' ? 'thanks' : 'happy'); if (ch) setTimeout(() => play(ch.sound), 650); }
+  else if (snd) play(snd);
+}
+// Kalimat karakter: manusia diucapkan dengan suaranya sendiri, hewan dibacakan pemandu.
+const charLine = (id, key) => { const ch = CHAR[id]; return ch ? [ch[key], ch.voice] : null; };
+const charBox = (id, key) => { const ch = CHAR[id]; return ch ? `<div class="box charSay">🗨️ <b>${ch.name}:</b> ${ch[key]}</div>` : ''; };
 function stopSpeak() { if (window.speechSynthesis) speechSynthesis.cancel(); }
 function updateVoiceBtn() { $('btnVoice').textContent = save.voice ? '🔊' : '🔇'; $('btnVoice').title = save.voice ? 'Suara nyala' : 'Suara mati'; }
 $('btnVoice').onclick = () => {
@@ -1277,7 +1323,7 @@ function sampleLight() {
 }
 
 // Pratinjau 3D di panel "Kamu menemukan"
-function mountPreview(id, onTap) {
+function mountPreview(id, onTap, size = 220) {
   if (!mod3d) return;
   try {
     if (!prevCanvas) {
@@ -1285,9 +1331,11 @@ function mountPreview(id, onTap) {
       prevStage = mod3d.createStage(prevCanvas, 220, 200, { fov: 30, cam: [0, 0.9, 2.5], look: [0, 0.45, 0] });
     }
     const pm = mod3d.buildMission(id);
-    if (mod3d.GLB_MODELS && mod3d.GLB_MODELS[id]) pm.scale.setScalar(0.96 / mod3d.GLB_MODELS[id].h); // samakan tinggi model GLB
+    if (mod3d.GLB_MODELS && mod3d.GLB_MODELS[id]) pm.scale.setScalar(0.82 / mod3d.GLB_MODELS[id].h); // samakan tinggi model GLB (sisakan ruang ikon emosi)
     prevStage.set(pm, { spinning: true });
-    const box = $('itmBox'); box.innerHTML = ''; box.appendChild(prevCanvas);
+    const box = $('itmBox'); if (!box) return;
+    box.innerHTML = ''; box.appendChild(prevCanvas);
+    prevCanvas.style.width = size + 'px'; prevCanvas.style.height = Math.round(size * 200 / 220) + 'px';
     prevCanvas.onclick = onTap;
     S.prevOn = true;
   } catch (e) { console.warn(e); }

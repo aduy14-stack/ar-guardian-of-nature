@@ -135,4 +135,4 @@ export function createStage(canvas, w, h, { fov = 30, cam = [0, 0.8, 4], look = 
     resize(w2, h2) { renderer.setSize(w2, h2, false); camera.aspect = w2 / h2; camera.updateProjectionMatrix(); },
   };
 }
-export { buildOwl, buildMission, buildItem, GLB_MODELS } from './models3d.js';
+export { buildOwl, buildMission, buildItem, GLB_MODELS, emoteMission } from './models3d.js';
