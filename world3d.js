@@ -1,7 +1,7 @@
 // Lapisan 3D transparan di atas kamera langsung.
 // Posisi objek berasal dari GPS + kompas (bukan ARCore / pelacakan permukaan).
 import * as THREE from './lib/three.module.js';
-import { buildMission, buildItem, buildOwl, blobShadow, glowRing, grassPatch, exclaim } from './models3d.js';
+import { buildMission, buildItem, buildStation, buildOwl, blobShadow, glowRing, grassPatch, exclaim } from './models3d.js';
 
 const EYE = 1.3;            // tinggi mata pemain (m)
 const MISSION_SCALE = 1.35; // model misi ±1,3 m (dibesarkan agar mudah terlihat)
@@ -36,8 +36,8 @@ export function createWorld(canvas) {
 
   function makeNode(kind, ref) {
     const root = new THREE.Group();
-    const model = kind === 'mission' ? buildMission(ref.id) : buildItem(ref.k);
-    const s = kind === 'mission' ? MISSION_SCALE : ITEM_SCALE;
+    const model = kind === 'mission' ? buildMission(ref.id) : kind === 'station' ? buildStation() : buildItem(ref.k);
+    const s = kind === 'mission' ? MISSION_SCALE : kind === 'station' ? 1 : ITEM_SCALE;
     model.scale.setScalar(s);
     model.rotation.y = Math.random() * 0.6 - 0.3;
     root.add(blobShadow(kind === 'mission' ? 0.6 : 0.25));
@@ -46,6 +46,8 @@ export function createWorld(canvas) {
       root.add(grassPatch(0.6));
       ring = glowRing(0xffe680, 0.75); root.add(ring);
       mark = exclaim(); mark.position.y = 1.35 * MISSION_SCALE; root.add(mark);
+    } else if (kind === 'station') {
+      ring = glowRing(0x2bc4a8, 0.6); root.add(ring);
     } else {
       ring = glowRing(0x8fe3ff, 0.3); root.add(ring);
     }
@@ -91,13 +93,14 @@ export function createWorld(canvas) {
       }
       n.ring.material.opacity = (o.near ? 0.95 : 0.55) * (0.75 + Math.sin(ts * 4) * 0.25);
       n.ring.scale.setScalar(o.near ? 1.1 + Math.sin(ts * 5) * 0.06 : 1);
-      n.ring.material.color.set(o.near ? 0xffd700 : (n.kind === 'mission' ? 0xffe680 : 0x8fe3ff));
+      n.ring.material.color.set(o.near ? 0xffd700 : (n.kind === 'mission' ? 0xffe680 : n.kind === 'station' ? (o.used ? 0x8a7ab8 : 0x2bc4a8) : 0x8fe3ff));
+      if (n.kind === 'station' && n.model.userData.setUsed) n.model.userData.setUsed(!!o.used);
       if (n.mark) {
         n.mark.position.y = 1.35 * MISSION_SCALE + Math.sin(ts * 3) * 0.06;
         n.mark.lookAt(camera.position.x, n.mark.getWorldPosition(v).y, camera.position.z);
       }
       // titik layar untuk label & ketukan
-      const top = n.kind === 'mission' ? 1.1 * MISSION_SCALE : 0.4;
+      const top = n.kind === 'mission' ? 1.1 * MISSION_SCALE : n.kind === 'station' ? 1.8 : 0.4;
       v.set(o.ref.x, top * 0.5 * pop, -o.ref.y).project(camera);
       const vis = v.z < 1 && Math.abs(v.x) < 1.3 && Math.abs(v.y) < 1.3;
       const sx = (v.x + 1) / 2 * w, sy = (1 - v.y) / 2 * h;

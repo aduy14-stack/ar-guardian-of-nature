@@ -6,7 +6,8 @@ https://aduy14-stack.github.io/ar-guardian-of-nature/
 - **Main dengan GPS**: berjalan di halaman sekolah/rumah; 3 misi ❗ per level + sampah ♻️ muncul di dalam area bermain (15/30/50 m dari Pos).
 - **Mode Kelas**: tanpa GPS, ketuk peta untuk menggerakkan Guardian (cocok untuk di dalam kelas).
 - Dekati misi → "Lihat dengan kamera" (opsional) → pilih tindakan yang berakhlak → pelajaran, keamanan, diskusi.
-- 5 level × 3 tantangan, lencana, poin; progres tersimpan di HP (localStorage). Lokasi tidak dikirim ke mana pun.
+- Progres gaya game jalan-jalan (`progres.js`): level pemain + XP, bab misi terbuka di Level 1/3/5/7/9, misi muncul satu per satu setelah berjalan ±12–35 m dan jeda 45 detik, kotak "Sekitar" dengan siluet + jejak kaki (tanpa arah), Pos Hijau (isi kantong, jeda 2,5 menit), sampah muncul bergelombang dan butuh kantong, mini-game "dekati dengan tenang".
+- 5 bab × 3 tantangan, lencana, XP; progres tersimpan di HP (localStorage). Lokasi tidak dikirim ke mana pun.
 - Keamanan: janji sebelum main, peringatan keluar area, peringatan terlalu cepat, pengingat "lihat sekitar".
 
 Tampilan 3D: three.js (lib/) di atas kamera langsung; model 3D dibuat dengan kode di `models3d.js`, lapisan 3D di `world3d.js`. Objek diposisikan dengan GPS + kompas (bukan ARCore/pelacakan permukaan).

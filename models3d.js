@@ -501,3 +501,25 @@ export function exclaim() { // tanda "!" 3D
   g.add(sphere(0.026, 0xffffff, 0, -0.07, 0.13, 1, 1, 1, 8, { e: 0xffffff, ei: 0.4 }));
   return g;
 }
+
+// ---------- Pos Hijau (tempat mengisi kantong, mirip "stop" di game jalan-jalan) ----------
+// Tiang kayu + piringan daun yang berputar. userData.setUsed(true) = sedang mengisi ulang (abu-ungu).
+export function buildStation() {
+  const g = group();
+  g.add(cyl(0.05, 0.065, 1.2, 0x7a5232, 0, 0.6, 0, 10, { r: 0.9 }));
+  g.add(cyl(0.22, 0.26, 0.06, 0x5b6b4a, 0, 0.03, 0, 18, { r: 0.95 }));
+  const head = new THREE.Group(); head.position.y = 1.45; g.add(head);
+  const ready = M(0x2bc4a8, { r: 0.35, e: 0x0c6b5a, ei: 0.6 }), used = M(0x8a7ab8, { r: 0.5, e: 0x2c2450, ei: 0.4 });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 32).rotateX(Math.PI / 2), ready);
+  head.add(disc);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.03, 10, 40), M(0xffffff, { r: 0.3, e: 0xffffff, ei: 0.25 }));
+  head.add(rim);
+  for (const s of [-1, 1]) {
+    const lf = leaf(0.36, 0.14, 0x9be86b, { e: 0x2a6a10, ei: 0.4 });
+    lf.position.set(0, -0.16, s * 0.045); lf.rotation.z = s * 0.15; head.add(lf);
+  }
+  const orb = sphere(0.09, 0xfff7b0, 0, 0.5, 0, 1, 1, 1, 16, { e: 0xffe066, ei: 0.9 }); head.add(orb);
+  g.userData.setUsed = (u) => { disc.material = u ? used : ready; orb.visible = !u; };
+  g.userData.anims.push((t) => { head.rotation.y = t * 1.2; orb.position.y = 0.5 + Math.sin(t * 2.5) * 0.05; });
+  return g;
+}

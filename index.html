@@ -7,6 +7,8 @@
 <title>AR Guardian of Nature – Jelajah AR</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,11 +16,17 @@
 <canvas id="gl3d"></canvas>
 <canvas id="map"></canvas>
 
-<!-- HUD peta -->
+<!-- HUD (gaya game jalan-jalan) -->
 <div id="hud" class="hidden">
   <div id="topbar">
-    <div id="lvlBox"><span id="lvlIcon">🐾</span><div><b id="lvlName">Level</b><div id="lvlProg">0/3 misi</div></div></div>
-    <div id="pts">⭐ 0</div>
+    <button id="chapChip" aria-label="Misi bab ini">
+      <span id="lvlIcon">🐾</span>
+      <span class="chapTxt"><b id="lvlName">Bab</b><span id="lvlProg"></span></span>
+    </button>
+    <div id="topRight">
+      <button id="btnView" class="rbtn" aria-label="Ganti tampilan peta/kamera">🗺️</button>
+      <button id="btnVoice" class="rbtn" aria-label="Suara">🔊</button>
+    </div>
   </div>
   <div id="gpsInfo"></div>
   <div id="safetyBanner" class="hidden">👀 Lihat sekitar, bukan layar! Berhenti dulu sebelum melihat HP.</div>
@@ -43,18 +51,36 @@
       </g>
     </svg>
   </div>
-  <canvas id="radar" width="140" height="140"></canvas>
+  <div id="rightCol">
+    <canvas id="radar" width="110" height="110"></canvas>
+    <button id="nearby" aria-label="Sekitar">
+      <div class="nbTitle">Sekitar</div>
+      <div id="nbSlots"></div>
+      <div id="nbFoot"></div>
+    </button>
+  </div>
   <div id="compassInfo"></div>
   <button id="btnMaju" class="hidden">⬆️<br>Tahan untuk maju</button>
   <div id="bottombar">
-    <button id="btnBadges">🎒 Lencana</button>
-    <button id="btnView">🗺️ Peta</button>
-    <button id="btnVoice">🔊</button>
-    <button id="btnMenu">⚙️ Menu</button>
+    <button id="avatar" aria-label="Profil penjaga">
+      <svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" class="trk"/><circle cx="32" cy="32" r="29" class="bar" id="xpRing"/></svg>
+      <svg class="kid" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="25" fill="#bfe9ff"/>
+        <path d="M14 58 q18 -22 36 0 z" fill="#2f9e52"/><rect x="20" y="47" width="24" height="3" fill="#f2c14e"/>
+        <circle cx="32" cy="31" r="11" fill="#f1c9a0"/>
+        <circle cx="28" cy="31" r="1.7" fill="#222"/><circle cx="36" cy="31" r="1.7" fill="#222"/>
+        <path d="M28.5 36 q3.5 3 7 0" stroke="#a0522d" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+        <path d="M18 25 L46 25 L32 6 Z" fill="#1f6b3a"/><ellipse cx="38" cy="10" rx="6" ry="2.5" transform="rotate(-30 38 10)" fill="#8be08b"/>
+      </svg>
+      <span id="lvBadge">1</span>
+    </button>
+    <button id="orb" aria-label="Menu utama"><span>🌿</span></button>
+    <button id="bagChip" aria-label="Tas"><span>🛍️</span><b id="bagN">6</b></button>
   </div>
 </div>
 
 <div id="toast" class="hidden"></div>
+<div id="xpFloats"></div>
 
 <!-- Peringatan keluar area -->
 <div id="outArea" class="overlay hidden">
@@ -77,10 +103,13 @@
 
 <div id="start" class="page">
   <div class="card">
-    <h1>🌳 AR Guardian of Nature</h1>
-    <div class="sub">Jelajah · Temukan misi kebaikan di sekitarmu</div>
-    <p>Berjalanlah di halaman sekolah atau rumah. Misi akan muncul di peta. Dekati, temukan, lalu tunjukkan akhlak terbaikmu kepada hewan, tumbuhan, air, dan sesama!</p>
-
+    <div class="logo"><span class="logoLeaf">🌳</span><div><h1>AR Guardian of Nature</h1>
+      <div class="sub">Jelajah · Temukan misi kebaikan di sekitarmu</div></div></div>
+    <div class="howto">
+      <div><span>🚶</span><b>Jalan</b><small>Misi muncul setelah kamu menjelajah</small></div>
+      <div><span>⭐</span><b>Naik level</b><small>Kumpulkan XP untuk membuka bab baru</small></div>
+      <div><span>🌿</span><b>Pos Hijau</b><small>Isi kantong untuk memungut sampah</small></div>
+    </div>
     <div class="janji">
       <b>Janji Penjaga Alam 🤝</b>
       <label><input type="checkbox" class="pledge"> Aku bermain bersama atau diawasi orang dewasa.</label>
