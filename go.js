@@ -4,6 +4,8 @@
 import { LEVELS } from './levels.js';
 import { DALIL } from './dalil.js';
 import * as PG from './progres.js';
+import * as MD from './medan.js';
+import * as PT from './peta.js';
 
 // Lapisan 3D (three.js). Bila WebGL tidak ada, game kembali ke tampilan emoji 2D.
 let W3 = null, owlStage = null, prevStage = null, prevCanvas = null, mod3d = null;
@@ -28,7 +30,8 @@ const ITEMS = [
 // ---------- Simpanan ----------
 // level = bab misi yang sedang dikerjakan (indeks LEVELS); xp/plv = level pemain
 const defaults = () => ({ ver: 2, voice: true, radius: 30, level: 0, done: {}, points: 0, items: 0, base: null, spawns: {}, intro: {},
-  xp: 0, bags: PG.BAG_START, walked: 0, stations: null, seen: {}, plv: 1, visits: 0 });
+  xp: 0, bags: PG.BAG_START, walked: 0, stations: null, seen: {}, plv: 1, visits: 0,
+  realMap: true, safe: [], safeOnly: false });
 let save = defaults();
 try {
   const old = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
@@ -54,6 +57,7 @@ const S = {
   camOn: false, yaw: 0, pitch: 0, hasCompass: false, absCompass: false, maju: false, objs: [],
   revealed: {}, lastHint: 0, lastTip: 0, sparks: [],
   items: [], nextItemAt: 0, walkMark: null, walkXpAcc: 0, bagWarn: 0,
+  medan: { local: null, grid: null, status: 'off' }, editSafe: false, wallWarn: 0,
 };
 const R = () => save.radius;
 
@@ -73,6 +77,8 @@ for (const b of document.querySelectorAll('#areaSeg button')) {
     if (+b.dataset.r !== save.radius) { save.radius = +b.dataset.r; save.spawns = {}; save.stations = null; save.base = null; persist(); }
   });
 }
+$('realMap').checked = save.realMap;
+$('realMap').addEventListener('change', (e) => { save.realMap = e.target.checked; persist(); });
 $('btnGPS').addEventListener('click', () => startGame('gps'));
 $('btnDemo').addEventListener('click', () => startGame('demo'));
 
@@ -87,6 +93,8 @@ async function startGame(mode) {
   if (mode === 'demo') {
     S.P = { x: 0, y: -R() * 0.15 }; S.hasFix = true; S.acc = 0;
     $('gpsInfo').textContent = '🏫 Mode Kelas: putar badan, tahan tombol Maju';
+    S.medan = { local: null, grid: null, status: 'off' };
+    if (save.base) medanLoad(false); // Mode Kelas memakai peta sekolah yang pernah tersimpan (tanpa GPS/internet)
     ensureSpawns();
   } else {
     S.hasFix = false;
@@ -136,7 +144,7 @@ function onFix(pos) {
   }
   const raw = toLocal(lat, lon);
   const now = performance.now();
-  if (!S.hasFix) { S.P = { ...raw }; S.hasFix = true; ensureSpawns(); updateHUD(); }
+  if (!S.hasFix) { S.P = { ...raw }; S.hasFix = true; ensureSpawns(); updateHUD(); medanLoad(); }
   else {
     const k = Math.max(0.2, Math.min(1, 8 / Math.max(accuracy, 1)));
     const nx = S.P.x + (raw.x - S.P.x) * k, ny = S.P.y + (raw.y - S.P.y) * k;
@@ -158,6 +166,80 @@ function onFix(pos) {
 const reach = () => S.mode === 'demo' ? 3.5 : Math.max(8, Math.min(S.acc || 8, 15));
 // Ikon baru terlihat bila pemain sudah dekat (tanpa petunjuk arah)
 const revealR = () => S.mode === 'demo' ? 7 : reach() + 5;
+
+// ---------- Medan nyata (OpenStreetMap) & titik aman guru ----------
+// Peta nyata hanya diambil bila "Peta nyata" dicentang; yang dikirim ke server hanyalah
+// kotak area yang dibulatkan (±220 m), bukan titik tepat pemain. Hasilnya disimpan di HP.
+const grid = () => S.medan.grid;
+async function medanLoad(allowNet = true) {
+  if (!save.base) return;
+  const base = save.base, key = `${base.lat},${base.lon},${R()}`;
+  if (S.medan.key === key && (S.medan.grid || S.medan.status === 'loading')) return;
+  S.medan = { local: null, grid: null, status: 'off', key };
+  const c = MD.cached(base, R());
+  if (c) { applyMedan(c, 'cache'); return; }
+  if (!save.realMap || !allowNet) { S.medan.status = save.realMap ? 'nocache' : 'off'; return; }
+  S.medan.status = 'loading';
+  $('gpsInfo').dataset.map = '🗺️ memuat peta nyata…';
+  try {
+    const got = await MD.fetchOSM(base, R());
+    if (S.medan.key !== key) return;
+    applyMedan(got, 'ok');
+  } catch (e) {
+    if (S.medan.key !== key) return;
+    console.warn('peta nyata gagal', e);
+    S.medan.status = 'fail';
+    toast('🗺️ Peta nyata gagal dimuat (internet/server). Misi tetap muncul; guru bisa menandai titik aman di Menu → Peta & titik aman.', 7000);
+    owlSay('Uhu! Peta sungguhan belum bisa dimuat. Hati-hati ya, tetap di tempat terbuka dan jangan memanjat atau melewati pagar!', 7000);
+  }
+  delete $('gpsInfo').dataset.map;
+}
+function applyMedan(c, how) {
+  const local = MD.toLocalFeats(c.feats, save.base);
+  S.medan.local = local; S.medan.grid = MD.buildGrid(local, R()); S.medan.status = how;
+  if (S.mode === 'demo' && !MD.passable(grid(), S.P)) { const o = MD.nearestOpen(grid(), S.P); if (o) S.P = o; }
+  relocateAll();
+  const n = grid().counts;
+  toast(`🗺️ Peta nyata ${how === 'cache' ? '(tersimpan) ' : ''}dimuat: ${n.building} gedung, ${n.road + n.path} jalan/jalur, ${n.barrier} pagar/tembok. Misi hanya muncul di tempat terbuka yang bisa kamu datangi.`, 6000);
+}
+// Pindahkan benda yang ternyata ada di dalam gedung/air/jalan raya atau di balik tembok
+function relocateAll() {
+  const g = grid(); if (!g || !S.hasFix) return;
+  const from = S.P;
+  for (const st of save.stations || []) if (!MD.good(g, st, from)) Object.assign(st, MD.snap(g, st, from));
+  const sp = spawn();
+  if (sp) for (const m of sp.missions) if (!save.done[m.id] && !MD.good(g, m, from)) Object.assign(m, MD.snap(g, m, from));
+  S.items = S.items.filter(it => MD.good(g, it, from, 1));
+  persist();
+}
+// Titik aman guru disimpan dalam lintang/bujur bila ada Pos GPS (tetap benar walau area dipindah)
+const safeLocal = () => (save.safe || []).map(p => p.lat != null ? (save.base ? toLocal(p.lat, p.lon) : null) : p)
+  .filter(p => p && Math.hypot(p.x, p.y) <= R() + 1);
+function safeAdd(p) {
+  save.safe.push(save.base ? { lat: save.base.lat + p.y / 110540, lon: save.base.lon + p.x / (111320 * Math.cos(save.base.lat * Math.PI / 180)) } : { x: p.x, y: p.y });
+  save.stations = null; ensureStations(); persist();
+}
+function safeRemoveNear(p, rad) {
+  const loc = (save.safe || []).map(q => q.lat != null ? (save.base ? toLocal(q.lat, q.lon) : null) : q);
+  let bi = -1, bd = rad;
+  loc.forEach((q, i) => { if (q && Math.hypot(q.x - p.x, q.y - p.y) < bd) { bd = Math.hypot(q.x - p.x, q.y - p.y); bi = i; } });
+  if (bi >= 0) { save.safe.splice(bi, 1); save.stations = null; ensureStations(); persist(); }
+  return bi >= 0;
+}
+const placingActive = () => !!grid() || (save.safeOnly && safeLocal().length > 0);
+// Cari tempat untuk benda permainan. Mengembalikan null bila sistem medan aktif tapi belum ada tempat.
+// opt: {minD (dari pemain), minR, maxR (dari Pos), avoid: [{x,y}], sep}
+function spot(opt) {
+  const safe = safeLocal();
+  if (safe.length && (save.safeOnly || !grid())) {
+    const ok = safe.filter(p => Math.hypot(p.x - S.P.x, p.y - S.P.y) >= opt.minD && !(opt.avoid || []).some(a => Math.hypot(a.x - p.x, a.y - p.y) < opt.sep));
+    if (ok.length) { const p = ok[Math.floor(Math.random() * ok.length)]; return { x: p.x, y: p.y }; }
+    if (save.safeOnly) return null;
+  }
+  if (grid()) return MD.pick(grid(), { ...opt, from: S.P });
+  return undefined; // tidak ada data medan: pakai cara lama
+}
+const activeSpots = () => [...(save.stations || []), ...((spawn() && spawn().missions) || []).filter(m => !save.done[m.id]), ...S.items.filter(i => !i.taken)];
 
 // ---------- Titik misi & sampah ----------
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -199,6 +281,11 @@ function maybeSpawnMission() {
   if (sp.walk < needWalk() || Date.now() < sp.readyAt) return;
   const r = R();
   let p = null;
+  if (placingActive()) { // peta nyata / titik guru: hanya di tempat terbuka yang bisa didatangi
+    const o = { minR: r * 0.2, maxR: r * 0.85, avoid: activeSpots(), sep: 4 };
+    p = spot({ ...o, minD: Math.max(r * 0.45, revealR() + 3) }) || spot({ ...o, minD: revealR() + 3 }) || spot({ ...o, minD: revealR() + 1, sep: 0 });
+    if (!p) return; // belum ada tempat yang layak: coba lagi nanti
+  }
   for (let i = 0; i < 400 && !p; i++) {
     const a = rand(0, Math.PI * 2), d = Math.sqrt(rand((r * 0.2) ** 2, (r * 0.85) ** 2));
     const q = { x: Math.cos(a) * d, y: Math.sin(a) * d };
@@ -216,6 +303,14 @@ function maybeSpawnMission() {
 function ensureStations() {
   if (save.stations && save.stations.length === PG.STATION_COUNT) return;
   const r = R(), rot = rand(0, Math.PI * 2);
+  if (placingActive() && S.hasFix) {
+    const out = [];
+    for (let i = 0; i < PG.STATION_COUNT; i++) {
+      const p = spot({ minD: 0, minR: i === 0 ? 0 : r * 0.3, maxR: r * 0.8, avoid: out, sep: r * 0.5 }) || spot({ minD: 0, maxR: r * 0.9, avoid: out, sep: 3 }) || spot({ minD: 0, maxR: r, avoid: [], sep: 0 });
+      if (p) out.push({ x: p.x, y: p.y, used: 0 });
+    }
+    if (out.length === PG.STATION_COUNT) { save.stations = out; persist(); return; }
+  }
   save.stations = Array.from({ length: PG.STATION_COUNT }, (_, i) => {
     const a = rot + i * Math.PI * 2 / PG.STATION_COUNT, d = r * (i === 0 ? 0.35 : 0.62);
     return { x: Math.cos(a) * d, y: Math.sin(a) * d, used: 0 };
@@ -231,6 +326,12 @@ function updateItems() {
   if (S.out || !S.nextItemAt) { if (!S.nextItemAt) S.nextItemAt = now + 8000; return; }
   if (now < S.nextItemAt || S.items.length >= PG.ITEM_MAX) return;
   const r = R();
+  if (placingActive()) {
+    const q = spot({ minD: Math.max(r * 0.25, revealR() + 2), maxR: r * 0.9, avoid: activeSpots(), sep: 3 });
+    if (q) S.items.push({ ...q, k: Math.floor(rand(0, ITEMS.length)), taken: false, born: now, uid: 'i' + now });
+    S.nextItemAt = now + rand(PG.ITEM_EVERY[0], PG.ITEM_EVERY[1]);
+    return;
+  }
   for (let i = 0; i < 200; i++) {
     const a = rand(0, Math.PI * 2), d = Math.sqrt(rand(0, (r * 0.9) ** 2));
     const q = { x: Math.cos(a) * d, y: Math.sin(a) * d };
@@ -677,10 +778,12 @@ function showMenu() {
     <details style="font-size:12px;margin:6px 0"><summary>🎨 Kredit model 3D</summary>
       <p>Bu Siti: dibuat dengan Meshy AI.<br>Tong sampah (GurJas Studios), drum (Jorge Camacho), kantong sampah (Benny Weimer), jeriken & kaleng (Rahul Chaudhary): Poly Haven, lisensi CC0.<br>Dari Sketchfab, lisensi CC BY 4.0 (creativecommons.org/licenses/by/4.0), sudah dirampingkan dan diubah ukurannya: Uhu = "Great Horned Owl" oleh Innovation Studio; Pak Yohanes = "Casual Man -RIGGED-" oleh NABEEL619; kucing = "An Animated Cat" oleh Evil_Katz; burung = "Sparrow" oleh Chenchanchong; ayam = "Realistic Brown Chicken Hen" oleh 3Dima (Hdjusj); ikan = "Koi Fish" oleh SDPM Esare.<br>Model lain dibuat dengan kode.</p></details>
     <button class="btn utama" id="m1">Lanjut main</button>
+    <button class="btn kedua" id="mMap">🗺️ Peta & titik aman (guru)</button>
     <button class="btn kedua" id="m2">Pindahkan area bermain ke sini</button>
     <button class="btn kedua" id="m3">Ke layar awal</button>
     <button class="btn kedua" id="m4">Hapus semua progres</button>`);
   $('m1').onclick = closePanel;
+  $('mMap').onclick = showSafeMenu;
   $('m2').onclick = () => {
     if (S.mode === 'gps' && S.hasFix && save.base) { // pindahkan Pos ke posisi sekarang
       const b = save.base, p = S.P;
@@ -692,12 +795,64 @@ function showMenu() {
     const sp = spawn();
     if (sp) for (const m of sp.missions) if (!save.done[m.id]) { const a = rand(0, Math.PI * 2), d = R() * rand(0.45, 0.85); m.x = Math.cos(a) * d; m.y = Math.sin(a) * d; }
     persist(); ensureSpawns(); closePanel(); toast('Area bermain dipindah ke posisimu sekarang.');
+    if (S.mode === 'gps') medanLoad(); else relocateAll();
   };
   $('m3').onclick = () => { closePanel(); toStart(); };
   $('m4').onclick = () => {
     if (confirm('Hapus semua progres, poin, dan lencana?')) { resetProgress(); closePanel(); maybeLevelIntro(); }
   };
 }
+// ---------- Menu guru: peta nyata & titik aman ----------
+function medanText() {
+  const st = S.medan.status, n = grid() && grid().counts;
+  if (n) return `✅ Peta nyata aktif${st === 'cache' ? ' (tersimpan di HP)' : ''}: ${n.building} gedung, ${n.road + n.path} jalan/jalur, ${n.water} air, ${n.barrier} pagar/tembok di sekitar area.`;
+  if (st === 'loading') return '⏳ Sedang memuat peta nyata…';
+  if (st === 'fail') return '⚠️ Peta nyata gagal dimuat (tidak ada internet atau server sibuk).';
+  if (st === 'nocache') return 'ℹ️ Mode Kelas tidak memakai internet. Peta sekolah muncul bila pernah dimuat saat main dengan GPS di area yang sama.';
+  if (!save.realMap) return 'ℹ️ Peta nyata dimatikan. Misi ditaruh acak di dalam lingkaran (atau di titik aman guru).';
+  return 'ℹ️ Peta nyata dimuat setelah GPS menemukan Pos.';
+}
+function showSafeMenu() {
+  const n = safeLocal().length;
+  showPanel(`<h2>🗺️ Peta & titik aman (guru)</h2>
+    <div class="box">${medanText()}</div>
+    <label class="optRow"><input type="checkbox" id="sRM" ${save.realMap ? 'checked' : ''}> Pakai peta nyata OpenStreetMap
+      <small>Mengirim kotak area perkiraan (±220 m, bukan titik tepatmu) ke server Overpass (overpass-api.de) untuk mengambil bentuk gedung, jalan, pagar, dan air. Hasilnya disimpan di HP.</small></label>
+    ${S.mode === 'gps' && save.realMap ? '<button class="btn kedua" id="sRL">🔄 Muat ulang peta nyata</button>' : ''}
+    <p style="font-size:14px;margin-top:10px"><b>Titik aman guru: ${n}</b><br>Tandai tempat terbuka yang aman dan bisa dijangkau siswa (lapangan, lorong, taman). Berguna bila peta nyata kurang lengkap atau internet tidak ada.</p>
+    ${S.mode === 'gps' && S.hasFix ? '<button class="btn kedua" id="sHere">📍 Tandai tempat saya berdiri</button>' : ''}
+    <button class="btn kedua" id="sEdit">✏️ Ketuk peta untuk menandai</button>
+    <label class="optRow"><input type="checkbox" id="sOnly" ${save.safeOnly ? 'checked' : ''} ${n ? '' : 'disabled'}> Misi, sampah, dan Pos Hijau hanya muncul di titik guru</label>
+    ${n ? '<button class="btn kedua" id="sClr">Hapus semua titik</button>' : ''}
+    <p class="attr">Data peta ${MD.ATTR} (ODbL)</p>
+    <button class="closeX" id="ok" aria-label="Tutup">✕</button>`);
+  $('ok').onclick = closePanel;
+  $('sRM').onchange = (e) => {
+    save.realMap = e.target.checked; persist();
+    if (!save.realMap) { S.medan = { local: null, grid: null, status: 'off' }; save.stations = null; ensureStations(); }
+    else medanLoad(S.mode === 'gps');
+    showSafeMenu();
+  };
+  if ($('sRL')) $('sRL').onclick = () => { try { localStorage.removeItem('agn_medan_v1'); } catch (e) {} S.medan = { local: null, grid: null, status: 'off' }; medanLoad(); showSafeMenu(); };
+  if ($('sHere')) $('sHere').onclick = () => {
+    const g = grid(), k = g ? MD.blockedKind(g, S.P) : 0;
+    safeAdd(S.P);
+    toast(k & MD.BLOCK ? '📍 Titik ditandai. Catatan: peta menunjukkan gedung/air di sini, mungkin GPS meleset.' : '📍 Titik aman ditandai di tempatmu berdiri.');
+    showSafeMenu();
+  };
+  $('sEdit').onclick = () => { closePanel(); setView('map'); S.editSafe = true; $('editBar').classList.remove('hidden'); };
+  $('sOnly').onchange = (e) => { save.safeOnly = e.target.checked; save.stations = null; ensureStations(); persist(); };
+  if ($('sClr')) $('sClr').onclick = () => { if (confirm('Hapus semua titik aman guru?')) { save.safe = []; save.safeOnly = false; save.stations = null; ensureStations(); persist(); showSafeMenu(); } };
+}
+function editSafeTap(p, v) {
+  if (safeRemoveNear(p, 18 / v.ppm)) { toast('Titik dihapus.'); return; }
+  if (Math.hypot(p.x, p.y) > R()) { toast('Titik harus di dalam lingkaran kuning.'); return; }
+  const g = grid(), k = g ? MD.blockedKind(g, p) : 0;
+  safeAdd(p);
+  toast(k & MD.BLOCK ? '⚠️ Menurut peta, di sini ada gedung/air/pagar. Titik tetap disimpan; pastikan memang aman.' : k & MD.NOSPAWN ? '⚠️ Menurut peta, ini jalan atau parkir kendaraan. Pastikan aman bagi siswa.' : `📍 Titik aman ke-${safeLocal().length} ditandai.`, 3500);
+}
+$('editDone').onclick = () => { S.editSafe = false; $('editBar').classList.add('hidden'); showSafeMenu(); };
+
 function resetProgress() {
   const r = save.radius, b = save.base, v = save.voice;
   save = defaults(); save.radius = r; save.base = b; save.voice = v; persist();
@@ -748,12 +903,12 @@ function emoji(ch, x, y, size) {
 
 function draw(t) {
   const v = view();
-  // Latar rumput
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#8fd08f'); g.addColorStop(1, '#6db86f');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const real = S.medan.local;
+  // Latar: peta nyata (bila ada) atau rumput bergaya
+  PT.drawTerrain(ctx, real, (p) => toScreen(v, p), v.ppm, W, H);
   const span = Math.max(W, H) / v.ppm;
-  for (const d of deco) {
+  if (real) PT.dimOutside(ctx, toScreen(v, { x: 0, y: 0 }), R() * v.ppm, W, H);
+  else for (const d of deco) {
     const p = { x: d.u * span * 0.6, y: d.v * span * 0.6 };
     const { sx, sy } = toScreen(v, p);
     const inside = Math.hypot(p.x, p.y) < R();
@@ -763,7 +918,7 @@ function draw(t) {
   }
   // Area bermain
   const c0 = toScreen(v, { x: 0, y: 0 });
-  ctx.fillStyle = 'rgba(255,255,220,.25)';
+  ctx.fillStyle = real ? 'rgba(255,255,220,.08)' : 'rgba(255,255,220,.25)';
   ctx.beginPath(); ctx.arc(c0.sx, c0.sy, R() * v.ppm, 0, 7); ctx.fill();
   ctx.setLineDash([14, 10]); ctx.lineWidth = 5; ctx.strokeStyle = '#ffd54a';
   ctx.beginPath(); ctx.arc(c0.sx, c0.sy, R() * v.ppm, 0, 7); ctx.stroke(); ctx.setLineDash([]);
@@ -825,6 +980,16 @@ function draw(t) {
     ctx.fillStyle = '#1f4d2c'; ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center';
     ctx.fillText('Menunggu sinyal GPS…', W / 2, H / 2 + 60);
   }
+  // Titik aman guru (hanya tampak saat guru menyunting)
+  if (S.editSafe) {
+    for (const p of safeLocal()) {
+      const { sx, sy } = toScreen(v, p);
+      ctx.fillStyle = 'rgba(30,136,229,.25)'; ctx.beginPath(); ctx.arc(sx, sy, 14, 0, 7); ctx.fill();
+      ctx.fillStyle = '#1e88e5'; ctx.beginPath(); ctx.arc(sx, sy, 7, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+  }
+  if (real) PT.drawAttribution(ctx, MD.ATTR, W, H);
 }
 
 function drawGuardian(x, y, t) {
@@ -849,6 +1014,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (S.view === 'ar') { arTap(e); return; }
   const v = view();
   const p = { x: (e.clientX - v.cx) / v.ppm, y: -(e.clientY - v.cy) / v.ppm };
+  if (S.editSafe) { editSafeTap(p, v); return; }
   for (const st of save.stations || []) {
     const s2 = toScreen(v, st);
     if (Math.hypot(s2.sx - e.clientX, s2.sy + 10 - e.clientY) < 30) {
@@ -897,15 +1063,17 @@ function update(dt, t) {
     const stopAt = 0.3;
     if (d > stopAt) {
       const step = Math.min(d, 1.4 * Math.max(1, R() / 15) * dt);
-      S.P.x += dx / d * step; S.P.y += dy / d * step; addWalkDemo(step);
-      S.heading = Math.atan2(dx, dy); S.walking = true; S.walkPhase += dt * 10;
+      if (demoMove(dx / d * step, dy / d * step)) { addWalkDemo(step); S.heading = Math.atan2(dx, dy); S.walking = true; S.walkPhase += dt * 10; }
+      else { S.target = null; wallSay(); }
     } else S.target = null;
   }
   if (S.mode === 'demo' && S.maju && !S.modal) {
     const step = 1.3 * Math.max(1, R() / 20) * dt;
-    S.P.x += Math.sin(S.yaw) * step; S.P.y += Math.cos(S.yaw) * step;
-    if (Math.hypot(S.P.x, S.P.y) <= R()) addWalkDemo(step);
-    S.heading = S.yaw; S.walking = true; S.walkPhase += dt * 10; S.target = null;
+    if (demoMove(Math.sin(S.yaw) * step, Math.cos(S.yaw) * step)) {
+      if (Math.hypot(S.P.x, S.P.y) <= R()) addWalkDemo(step);
+      S.heading = S.yaw; S.walking = true; S.walkPhase += dt * 10;
+    } else wallSay();
+    S.target = null;
   }
   if (S.mode === 'gps' && S.speed > 0.4) { S.walking = true; S.walkPhase += dt * 8; }
   if (!S.hasFix) return;
@@ -938,6 +1106,20 @@ function update(dt, t) {
       if (Math.hypot(it.x - S.P.x, it.y - S.P.y) <= reach() * 0.8) collectItem(it, true);
     }
   }
+}
+// Mode Kelas di atas peta nyata: tidak bisa menembus gedung, tembok, atau air (meluncur di sepanjang dinding)
+function demoMove(dx, dy) {
+  const g = grid();
+  const ok = (x, y) => !g || MD.passable(g, { x, y }) || !MD.passable(g, S.P);
+  if (ok(S.P.x + dx, S.P.y + dy)) { S.P.x += dx; S.P.y += dy; return true; }
+  if (Math.abs(dx) > 1e-4 && ok(S.P.x + dx, S.P.y)) { S.P.x += dx; return true; }
+  if (Math.abs(dy) > 1e-4 && ok(S.P.x, S.P.y + dy)) { S.P.y += dy; return true; }
+  return false;
+}
+function wallSay() {
+  if (performance.now() - S.wallWarn < 4000) return;
+  S.wallWarn = performance.now();
+  toast('🧱 Ada gedung, tembok, atau air di depan. Cari jalan memutar!');
 }
 // Mode Kelas: langkah simulasi dihitung langsung (dibulatkan per 0,5 m)
 function addWalkDemo(step) {
@@ -1313,6 +1495,7 @@ function drawRadar(t) {
   // area bermain
   const a = toR({ x: 0, y: 0 });
   rctx.fillStyle = 'rgba(255,255,200,.12)'; rctx.beginPath(); rctx.arc(a.x, a.y, R() * sc, 0, 7); rctx.fill();
+  PT.drawRadarTerrain(rctx, S.medan.local, toR, sc);
   rctx.setLineDash([5, 4]); rctx.strokeStyle = '#ffd54a'; rctx.lineWidth = 2;
   rctx.beginPath(); rctx.arc(a.x, a.y, R() * sc, 0, 7); rctx.stroke(); rctx.setLineDash([]);
   // sudut pandang kamera
@@ -1339,4 +1522,4 @@ function drawRadar(t) {
 requestAnimationFrame(loop);
 
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
-window.__AGN = { S, get save() { return save; }, LEVELS, view };
+window.__AGN = { S, get save() { return save; }, LEVELS, view, MD, spot };

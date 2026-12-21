@@ -79,6 +79,7 @@
   </div>
 </div>
 
+<div id="editBar" class="hidden"><span>✏️ <b>Mode guru:</b> ketuk peta untuk menandai titik aman. Ketuk titik biru untuk menghapus.</span><button id="editDone">Selesai</button></div>
 <div id="toast" class="hidden"></div>
 <div id="xpFloats"></div>
 
@@ -126,10 +127,12 @@
       </div>
     </div>
 
+    <label class="optRow mapOpt"><input type="checkbox" id="realMap" checked> 🗺️ Sesuaikan dengan peta nyata
+      <small>Misi hanya muncul di tempat terbuka yang bisa didatangi, tidak di balik tembok, di dalam gedung, di air, atau di jalan raya. Untuk ini, kotak area perkiraan (±220 m, bukan titik tepatmu) dikirim sekali ke server OpenStreetMap (Overpass).</small></label>
     <button id="btnGPS" class="btn utama" disabled>📍 Main dengan GPS (jalan sungguhan)</button>
     <button id="btnDemo" class="btn kedua" disabled>🏫 Mode Kelas (tanpa GPS)</button>
     <p class="note" id="startNote">Centang ketiga janji di atas untuk mulai.</p>
-    <p class="note">Lokasimu hanya dipakai di HP ini dan tidak dikirim ke mana pun.</p>
+    <p class="note">Lokasimu yang tepat hanya dipakai di HP ini. Bila "peta nyata" dicentang, hanya kotak area perkiraan yang dikirim untuk mengambil peta. Data peta © kontributor OpenStreetMap.</p>
   </div>
 </div>
 
