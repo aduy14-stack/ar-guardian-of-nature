@@ -192,7 +192,7 @@ function bottleRiver() {
   const fish = new THREE.Group(); fish.add(sphere(0.06, 0xff9a3c, 0, 0, 0, 1.6, 0.8, 0.6));
   const fin = cone(0.05, 0.08, 0xff9a3c, -0.12, 0, 0, 4); fin.rotation.z = Math.PI / 2; fish.add(fin);
   fish.position.set(-0.25, 0.03, 0.2); g.add(fish);
-  swapPart(fish, { url: './models/animals/koi.glb', h: 0.38, fit: 'len', rotY: Math.PI }); // Sketchfab CC BY, SDPM Esare
+  swapPart(fish, { url: './models/animals/koi.glb', h: 0.38, fit: 'len', rotY: Math.PI, idle: 'swim' }); // Sketchfab CC BY, SDPM Esare
   g.userData.anims.push((t) => {
     b.position.y = 0.08 + Math.sin(t * 2) * 0.02; b.rotation.y = Math.sin(t * 0.7) * 0.4;
     ripples.forEach((r, i) => { const k = ((t * 0.5 + i / 3) % 1); r.scale.setScalar(0.5 + k * 2); r.material.opacity = 0.5 * (1 - k); });
@@ -311,8 +311,8 @@ const ITEM = [cup, plasticBag, can, dryLeaf, bottle];
 // Sumber & lisensi tiap file: lihat KREDIT.md
 export const GLB_MODELS = {
   '1a': { url: './models/animals/kucing.glb', h: 0.55, face: true, anim: 'Take 001', rotY: -Math.PI / 2 }, // Sketchfab CC BY, Evil_Katz
-  '1b': { url: './models/animals/burung_pipit.glb', h: 0.4, face: true, rotY: -Math.PI / 2 },             // Sketchfab CC BY, Chenchanchong
-  '1c': { url: './models/animals/ayam.glb', h: 0.6, face: true, rotY: -Math.PI / 2 },                       // Sketchfab CC BY, 3Dima (Hdjusj)
+  '1b': { url: './models/animals/burung_pipit.glb', h: 0.4, face: true, idle: 'hop', rotY: -Math.PI / 2 },             // Sketchfab CC BY, Chenchanchong
+  '1c': { url: './models/animals/ayam.glb', h: 0.6, face: true, idle: 'peck', rotY: -Math.PI / 2 },                       // Sketchfab CC BY, 3Dima (Hdjusj)
   '4a': { url: './models/busiti.glb', h: 1.2, face: true }, // Bu Siti (Meshy AI, dirampingkan ±28 rb segitiga)
   '4b': { url: './models/chars/pak_yohanes.glb', h: 1.25, face: true, rig: true }, // Sketchfab CC BY, NABEEL619
   '3b': { url: './models/props/metal_trash_can.glb', h: 0.7 },  // Poly Haven CC0
@@ -371,6 +371,27 @@ function placeGLB(gltf, spec) {
   return pivot;
 }
 export const realisticOff = { v: /[?&]model=lama/.test(location.search) };
+// Gerak sederhana lewat kode untuk model tanpa animasi bawaan.
+const pulse = (x, w) => Math.max(0, 1 - Math.abs(x) / w); // puncak 1 di x = 0
+const IDLE = {
+  peck: (p) => (t) => { // ayam: mematuk tanah tiap ±2,5 detik, lalu menoleh
+    const c = t % 2.6, k = pulse(c - 0.35, 0.3) + pulse(c - 0.95, 0.3);
+    p.rotation.x = k * 0.55;
+    p.rotation.y = Math.sin(t * 0.45) * 0.12 + (c > 1.4 ? Math.sin((c - 1.4) * 4) * 0.35 : 0);
+    p.position.z = k * 0.03;
+  },
+  hop: (p) => (t) => { // burung: meloncat kecil dan menoleh cepat
+    const c = t % 2.2, h = c < 0.35 ? Math.sin(c / 0.35 * Math.PI) : 0;
+    p.position.y = h * 0.06;
+    p.rotation.y = [0, 0.5, -0.4, 0.2][Math.floor(t / 0.55) % 4] + Math.sin(t * 0.45) * 0.1;
+    p.rotation.x = Math.sin(t * 7) * 0.03 + h * -0.15;
+  },
+  swim: (p) => (t) => { // ikan: badan mengibas dan sedikit berguling
+    p.rotation.y = Math.sin(t * 6) * 0.22;
+    p.rotation.z = Math.sin(t * 3) * 0.08;
+    p.position.y = Math.sin(t * 1.5) * 0.01;
+  },
+};
 function withGLB(spec, fallback) {
   if (!spec || realisticOff.v) return fallback;
   const g = group((t) => cur.userData.anim && cur.userData.anim(t));
@@ -382,6 +403,7 @@ function withGLB(spec, fallback) {
       pivot.scale.set(1, 1 + Math.sin(t * 1.6) * 0.006, 1);
       pivot.rotation.y = Math.sin(t * 0.45) * 0.12;
     });
+    if (spec.idle) pivot.userData.anims.push(IDLE[spec.idle](pivot));
     g.remove(cur); cur = pivot; g.add(pivot); g.userData.realistic = !!spec.face;
   });
   return g;
@@ -392,6 +414,7 @@ function swapPart(part, spec) {
   loadGLB(spec.url).then((gltf) => {
     if (!gltf) return;
     const pivot = placeGLB(gltf, spec);
+    if (spec.idle) pivot.userData.anims.push(IDLE[spec.idle](pivot));
     part.clear(); part.add(pivot);
     const parent = part.parent;
     if (parent && parent.userData.anims) parent.userData.anims.push((t) => pivot.userData.anim(t));
