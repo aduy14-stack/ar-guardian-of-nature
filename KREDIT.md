@@ -20,3 +20,10 @@ Semua file Poly Haven: tekstur diperkecil ke 512 px dan poligon dikurangi agar r
 Aturan: CC0 diutamakan, CC BY boleh dengan atribusi di layar Kredit, CC BY-NC tidak dipakai.
 
 Model Sketchfab (CC BY 4.0) diubah: tekstur diperkecil ke 512 px (JPEG), Uhu dirampingkan dari 44 rb ke ±6,5 rb segitiga, koi dirampingkan, lengan Pak Yohanes digerakkan lewat kode. Pembuat asli tidak terkait dengan dan tidak mendukung game ini.
+
+## Antarmuka
+| Aset | Sumber | Lisensi |
+|---|---|---|
+| Ikon antarmuka (sprite SVG di index.html) | Lucide, https://lucide.dev | ISC |
+| Huruf Lexend | Google Fonts, https://fonts.google.com/specimen/Lexend | SIL Open Font License 1.1 |
+| thumbs/*.webp | dirender dari model 3D di atas dengan `tools/thumbs.html` | mengikuti lisensi model aslinya |

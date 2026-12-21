@@ -4,13 +4,15 @@
 import { LEVELS } from './levels.js';
 import { DALIL } from './dalil.js';
 import * as PG from './progres.js';
+import { JURNAL } from './jurnal.js';
+import { drawMap, mapView } from './map2d.js';
 
 // Lapisan 3D (three.js). Bila WebGL tidak ada, game kembali ke tampilan emoji 2D.
 let W3 = null, owlStage = null, prevStage = null, prevCanvas = null, mod3d = null;
 try {
   mod3d = await import('./world3d.js');
   W3 = mod3d.createWorld(document.getElementById('gl3d'));
-  owlStage = mod3d.createStage(document.getElementById('owl3d'), 90, 104, { fov: 28, cam: [0, 0.9, 4.4], look: [0, 0.78, 0] });
+  owlStage = mod3d.createStage(document.getElementById('owl3d'), 64, 64, { fov: 30, cam: [0, 1.3, 2.7], look: [0, 1.2, 0] });
   owlStage.set(mod3d.buildOwl());
   document.getElementById('owl3d').classList.remove('hidden');
   document.getElementById('owlSvg').classList.add('hidden');
@@ -20,6 +22,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('map');
 const ctx = canvas.getContext('2d');
 const SAVE_KEY = 'agn_jelajah_v1';
+const CHAP_IC = ['bird', 'sprout', 'droplets', 'heart-handshake', 'shield-check']; // ikon lencana tiap bab
 const ITEMS = [
   { icon: '🥤', name: 'Gelas plastik' }, { icon: '🛍️', name: 'Kantong plastik' },
   { icon: '🥫', name: 'Kaleng bekas' }, { icon: '🍃', name: 'Daun kering' }, { icon: '🧴', name: 'Botol plastik' },
@@ -28,7 +31,8 @@ const ITEMS = [
 // ---------- Simpanan ----------
 // level = bab misi yang sedang dikerjakan (indeks LEVELS); xp/plv = level pemain
 const defaults = () => ({ ver: 2, voice: true, radius: 30, level: 0, done: {}, points: 0, items: 0, base: null, spawns: {}, intro: {},
-  xp: 0, bags: PG.BAG_START, walked: 0, stations: null, seen: {}, plv: 1, visits: 0 });
+  xp: 0, bags: PG.BAG_START, walked: 0, stations: null, seen: {}, plv: 1, visits: 0,
+  side: {}, refl: {}, acts: {}, itemsBy: {}, questMin: false });
 let save = defaults();
 try {
   const old = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
@@ -79,6 +83,7 @@ $('btnDemo').addEventListener('click', () => startGame('demo'));
 async function startGame(mode) {
   S.mode = mode;
   S.view = 'ar';
+  document.body.classList.toggle('demo', mode === 'demo');
   requestOrientation();
   startCam(); // kamera menyala sejak awal (tidak ditunggu)
   $('start').classList.add('hidden');
@@ -86,11 +91,11 @@ async function startGame(mode) {
   resize();
   if (mode === 'demo') {
     S.P = { x: 0, y: -R() * 0.15 }; S.hasFix = true; S.acc = 0;
-    $('gpsInfo').textContent = '🏫 Mode Kelas: putar badan, tahan tombol Maju';
+    setGps('Kelas', 3, 'Mode Kelas: putar badan, lalu tahan tombol Maju untuk berjalan.');
     ensureSpawns();
   } else {
     S.hasFix = false;
-    $('gpsInfo').textContent = '📡 Mencari sinyal GPS… tunggu di tempat terbuka';
+    setGps('Mencari…', 0, 'Mencari sinyal GPS… tunggu di tempat terbuka.', true);
     startGPS();
   }
   updateHUD();
@@ -114,7 +119,7 @@ function startGPS() {
   }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
 }
 function gpsFail(msg) {
-  $('gpsInfo').textContent = '⚠️ GPS tidak tersedia';
+  setGps('Mati', 0, 'GPS tidak tersedia.');
   showPanel(`<h2>GPS tidak bisa dipakai</h2><p>${msg}</p>
     <button class="btn utama" id="toDemo">🏫 Pakai Mode Kelas</button>
     <button class="btn kedua" id="toStart">Kembali</button>`);
@@ -127,7 +132,7 @@ function onFix(pos) {
   const { latitude: lat, longitude: lon, accuracy } = pos.coords;
   S.acc = accuracy;
   if (!save.base) {
-    if (accuracy > 40) { $('gpsInfo').textContent = `📡 Sinyal GPS masih lemah (±${Math.round(accuracy)} m)… tunggu sebentar`; return; }
+    if (accuracy > 40) { setGps(`±${Math.round(accuracy)} m`, 1, `Sinyal GPS masih lemah (±${Math.round(accuracy)} m)… tunggu sebentar.`, true); return; }
     save.base = { lat, lon, t: Date.now() }; save.spawns = {}; save.stations = null; persist();
   } else if (!S.hasFix) {
     // Lanjutkan Pos lama hanya bila masih dekat; jika jauh, buat Pos baru di sini
@@ -153,7 +158,8 @@ function onFix(pos) {
   S.speed = sp || 0; S.lastRaw = raw; S.lastFixT = now;
   S.fastCount = S.speed > 3 ? S.fastCount + 1 : 0;
   S.tooFast = S.fastCount >= 2;
-  $('gpsInfo').textContent = accuracy > 25 ? `📡 GPS lemah (±${Math.round(accuracy)} m) – cari tempat terbuka` : `📍 GPS baik (±${Math.round(accuracy)} m)`;
+  if (accuracy > 25) setGps(`±${Math.round(accuracy)} m`, 1, `GPS lemah (±${Math.round(accuracy)} m). Cari tempat terbuka.`);
+  else setGps(`±${Math.round(accuracy)} m`, accuracy > 12 ? 2 : 3);
 }
 const reach = () => S.mode === 'demo' ? 3.5 : Math.max(8, Math.min(S.acc || 8, 15));
 // Ikon baru terlihat bila pemain sudah dekat (tanpa petunjuk arah)
@@ -255,7 +261,7 @@ function addWalk(d) {
   save.walked += d;
   const sp = spawn(); if (sp) sp.walk = (sp.walk || 0) + d;
   S.walkXpAcc += d;
-  if (S.walkXpAcc >= PG.WALK_XP_EVERY) { S.walkXpAcc -= PG.WALK_XP_EVERY; gainXP(PG.XP.walk, null, '🚶'); }
+  if (S.walkXpAcc >= PG.WALK_XP_EVERY) { S.walkXpAcc -= PG.WALK_XP_EVERY; gainXP(PG.XP.walk); }
   if (!S._walkSave || performance.now() - S._walkSave > 3000) { S._walkSave = performance.now(); persist(); }
 }
 
@@ -278,7 +284,7 @@ function gainXP(n, at, tag = '') {
 function addBags(n, at, quiet = false) {
   const got = Math.max(0, Math.min(PG.BAG_MAX - save.bags, n));
   save.bags += got; persist(); updateHUD();
-  if (got && !quiet) floatText(`🛍️ +${got}`, at && at.x, (at && at.y != null ? at.y : H * 0.45) + 34, 'bag');
+  if (got && !quiet) floatText(`+${got} kantong`, at && at.x, (at && at.y != null ? at.y : H * 0.45) + 34, 'bag');
   return got;
 }
 function showLevelUp() {
@@ -288,11 +294,11 @@ function showLevelUp() {
   const opens = PG.CHAPTER_GATE.indexOf(lv);
   const unlock = opens > 0 && save.level === opens && save.level < LEVELS.length;
   const el = document.createElement('div'); el.id = 'levelUp';
-  el.innerHTML = `<div class="rays"></div><div class="num">${lv}</div><h1>NAIK LEVEL!</h1>
-    <p>Kamu sekarang <b>${PG.levelTitle(lv)}</b>.</p>
-    <div class="chipRow"><span class="chip bag">🛍️ +${bags} kantong</span>${unlock ? `<span class="chip lock">🔓 Bab ${LEVELS[opens].id}: ${LEVELS[opens].nameId}</span>` : ''}</div>
+  el.innerHTML = `<div class="rays"></div><div class="num">${lv}</div><small>NAIK LEVEL</small><h1>${PG.levelTitle(lv)}</h1>
+    <p>Kerja bagus, Penjaga! Terus jelajahi dan jaga alam di sekitarmu.</p>
+    <div class="chipRow"><span class="chip bag">${ic('shopping-bag', 'xs')} +${bags} kantong</span>${unlock ? `<span class="chip lock">${ic('lock', 'xs')} Bab ${LEVELS[opens].id} terbuka: ${LEVELS[opens].nameId}</span>` : ''}</div>
     ${unlock ? '<p>Bab baru terbuka! Misi-misinya akan muncul saat kamu menjelajah.</p>' : ''}
-    <button class="btn utama" id="luOk">Lanjut</button>`;
+    <button class="btn emas" id="luOk">Lanjut</button>`;
   document.body.appendChild(el);
   S.modal = true;
   speak(`Selamat! Kamu naik ke level ${lv}.` + (unlock ? ` Bab ${LEVELS[opens].nameId} sudah terbuka.` : ''));
@@ -304,50 +310,79 @@ function showLevelUp() {
 }
 
 // ---------- HUD ----------
+const ic = (n, cls = '') => `<svg class="ic ${cls}"><use href="#i-${n}"/></svg>`;
+const THUMB = (id) => `thumbs/${id}.webp`;
+const thumbImgs = {};
+const thumbImg = (id) => { if (!thumbImgs[id]) { thumbImgs[id] = new Image(); thumbImgs[id].src = THUMB(id); } return thumbImgs[id]; };
+const starsHTML = (n) => `<span class="stars" aria-label="${n} dari 3 bintang">${[0, 1, 2].map(i => ic('star', i < n ? 'on' : '')).join('')}</span>`;
+const totalStars = () => Object.values(save.done).reduce((a, d) => a + PG.missionStars(d), 0);
+// Status GPS: teks pendek di chip, petunjuk panjang sebentar di bawah kompas
+let gpsHintT = 0;
+function setGps(short, q, hint, stay = false) {
+  $('gpsTxt').textContent = short; $('gpsChip').dataset.q = q;
+  if (hint && hint !== S._gpsHint) {
+    S._gpsHint = hint; $('gpsInfo').textContent = hint; $('gpsInfo').classList.remove('hidden');
+    clearTimeout(gpsHintT); if (!stay) gpsHintT = setTimeout(() => $('gpsInfo').classList.add('hidden'), 6000);
+  } else if (!hint) { S._gpsHint = null; if (!stay) { clearTimeout(gpsHintT); gpsHintT = setTimeout(() => $('gpsInfo').classList.add('hidden'), 1500); } }
+}
 function updateHUD() {
-  const lv = level();
-  const fin = save.level >= LEVELS.length;
-  $('lvlIcon').textContent = fin ? '🏆' : lv.icon;
-  $('lvlName').textContent = fin ? 'Semua bab tamat!' : `Bab ${lv.id}: ${lv.nameId}`;
-  if (fin) $('lvlProg').textContent = `♻️ ${save.items} sampah dipungut`;
-  else if (!chapterOpen()) $('lvlProg').innerHTML = `🔒 Terbuka di Level ${PG.CHAPTER_GATE[save.level]}`;
-  else $('lvlProg').innerHTML = lv.challenges.map(c => `<i class="${save.done[c.id] ? 'on' : ''}"></i>`).join('') + ` ${lv.challenges.filter(c => save.done[c.id]).length}/3`;
   const L = PG.levelInfo(save.xp);
-  $('lvBadge').textContent = L.lv;
-  $('xpRing').style.strokeDashoffset = (182.2 * (1 - L.frac)).toFixed(1);
+  $('lvBadge').textContent = L.lv; $('lvNum').textContent = L.lv;
+  $('plTitle').textContent = PG.levelTitle(L.lv);
+  $('xpRing').style.strokeDashoffset = (119.4 * (1 - L.frac)).toFixed(1);
+  $('xpBar').style.width = (L.frac * 100).toFixed(1) + '%';
+  $('xpTxt').textContent = L.next ? `${L.have} / ${L.need} XP` : `${save.xp} XP · maks`;
+  $('starN').textContent = totalStars();
   $('bagN').textContent = save.bags;
   $('bagChip').classList.toggle('empty', save.bags === 0);
   updateNearby();
 }
-// Kotak "Sekitar": siluet misi yang sudah muncul (tanpa arah, hanya jejak kaki = perkiraan jarak)
+// Panel misi aktif: bab, tujuan sekarang, siluet 3 submisi (tanpa arah; titik = perkiraan jarak)
 function updateNearby() {
-  const sp = spawn(), lv = level();
-  let slots = '', foot = '';
-  if (save.level >= LEVELS.length) { foot = 'Semua misi selesai 🏆'; }
-  else if (!chapterOpen()) {
-    const need = PG.gateXp(save.level) - save.xp;
-    slots = lv.challenges.map(() => '<div class="slot"><span class="q">🔒</span></div>').join('');
-    foot = `${need} XP lagi untuk membuka`;
-  } else {
-    slots = lv.challenges.map((c, i) => {
-      if (save.done[c.id]) return `<div class="slot done"><span class="e">${c.doneIcon}</span><span class="ft">✅</span></div>`;
-      const m = sp && sp.missions[i];
-      if (!m) return '<div class="slot"><span class="q">?</span></div>';
-      if (isRevealed(m)) return `<div class="slot seen"><span class="e">${c.icon}</span><span class="ft">❗</span></div>`;
-      const d = S.hasFix ? Math.hypot(m.x - S.P.x, m.y - S.P.y) : 99;
-      const steps = d < R() * 0.35 ? 1 : d < R() * 0.7 ? 2 : 3;
-      return `<div class="slot sil"><span class="e">${c.icon}</span><span class="ft">${'👣'.repeat(steps)}</span></div>`;
-    }).join('');
-    const act = activeMission();
-    if (act) foot = isRevealed(act) ? 'Misi ada di dekatmu!' : 'Ada yang butuh bantuan…';
-    else if (sp && sp.missions.length < 3) {
-      const need = needWalk(), have = Math.min(need, sp.walk || 0);
-      const wait = Math.max(0, Math.ceil((sp.readyAt - Date.now()) / 1000));
-      foot = have < need ? `🚶 Jelajahi ${Math.ceil(need - have)} m lagi<div class="walkbar"><i style="width:${(have / need * 100).toFixed(0)}%"></i></div>`
-        : wait > 0 ? `⏳ Misi muncul ±${wait} dtk` : '🔎 Sebentar lagi…';
+  const sp = spawn(), lv = level(), fin = save.level >= LEVELS.length;
+  let chap, title, hint, slots = '', walk = null;
+  if (fin) { chap = 'Semua bab tamat'; title = 'Penjaga Alam sejati!'; hint = `${save.items} sampah dipungut. Terus jaga lingkunganmu.`; }
+  else {
+    chap = `Bab ${lv.id} · ${lv.nameId}`;
+    if (!chapterOpen()) {
+      const need = PG.gateXp(save.level) - save.xp;
+      title = `Terkunci sampai Level ${PG.CHAPTER_GATE[save.level]}`;
+      hint = `Kumpulkan ${need} XP lagi: pungut sampah, kunjungi Pos Hijau, dan berjalan.`;
+      slots = lv.challenges.map(c => `<div class="qs sil"><img src="${THUMB(c.id)}" alt="">${'<span class="tag">' + ic('lock', 'xs') + '</span>'}</div>`).join('');
+    } else {
+      slots = lv.challenges.map((c, i) => {
+        if (save.done[c.id]) return `<div class="qs done" title="${c.name}"><img src="${THUMB(c.id)}" alt="${c.name}"><span class="tag">${ic('check', 'xs')}</span></div>`;
+        const m = sp && sp.missions[i];
+        if (!m) return '<div class="qs"><span class="q">?</span></div>';
+        if (isRevealed(m)) return `<div class="qs seen" title="${c.name}"><img src="${THUMB(c.id)}" alt="${c.name}"><span class="tag">${ic('eye', 'xs')}</span></div>`;
+        const d = S.hasFix ? Math.hypot(m.x - S.P.x, m.y - S.P.y) : 99;
+        const steps = d < R() * 0.35 ? 1 : d < R() * 0.7 ? 2 : 3;
+        return `<div class="qs sil" title="Tersembunyi"><img src="${THUMB(c.id)}" alt=""><span class="steps">${'<i></i>'.repeat(steps)}</span></div>`;
+      }).join('');
+      const act = activeMission(), nDone = lv.challenges.filter(c => save.done[c.id]).length;
+      if (act) {
+        const c = challengeById(act.id);
+        if (isRevealed(act)) {
+          const d = Math.hypot(act.x - S.P.x, act.y - S.P.y);
+          title = c.name; hint = d <= reach() ? 'Kamu sudah dekat. Ketuk tombol Bantu.' : `Ada di dekatmu, ±${Math.round(d)} m. Cari dengan kamera.`;
+        } else { title = 'Ada yang butuh bantuan'; hint = 'Jelajahi pelan-pelan. Titik emas = perkiraan jarak (1 dekat, 3 jauh).'; }
+      } else if (sp && sp.missions.length < 3) {
+        const need = needWalk(), have = Math.min(need, sp.walk || 0);
+        const wait = Math.max(0, Math.ceil((sp.readyAt - Date.now()) / 1000));
+        title = `Submisi ${nDone + 1} dari 3`;
+        hint = have < need ? `Jelajahi ${Math.ceil(need - have)} m lagi agar misi muncul.` : wait > 0 ? `Misi muncul dalam ±${wait} detik.` : 'Sebentar lagi…';
+        walk = have / need;
+      } else { title = 'Bab selesai'; hint = 'Buka Buku Misi untuk lencanamu.'; }
     }
   }
-  if (S._nbHtml !== slots + foot) { S._nbHtml = slots + foot; $('nbSlots').innerHTML = slots; $('nbFoot').innerHTML = foot; }
+  const html = chap + '|' + title + '|' + hint + '|' + slots + '|' + (walk == null ? '' : walk.toFixed(2));
+  if (S._nbHtml === html) return;
+  S._nbHtml = html;
+  $('questChap').textContent = chap; $('questTitle').textContent = title; $('questHint').textContent = hint;
+  $('questSlots').innerHTML = slots;
+  $('questWalk').classList.toggle('hidden', walk == null);
+  if (walk != null) $('questWalk').firstElementChild.style.width = (walk * 100).toFixed(0) + '%';
+  if (S.view === 'map') updateMapLegend();
 }
 let toastT = 0;
 function toast(msg, ms = 2600) {
@@ -359,10 +394,21 @@ function toast(msg, ms = 2600) {
 function showPanel(html, opts = {}) {
   S.modal = true; S.prevOn = false;
   $('panel').innerHTML = html;
+  $('panel').classList.toggle('full', !!opts.full);
+  hideAct();
   $('screen').classList.remove('hidden');
   $('screen').classList.toggle('cam', S.camOn && S.view === 'ar');
   $('panel').scrollTop = 0;
 }
+// Halaman penuh (Buku Misi, Jurnal, Inventori, Laporan): kepala + tab + isi
+function showPage(kicker, title, tabs, body, onBack = closePanel) {
+  showPanel(`<div class="pgTop"><div class="pgHead"><button class="back" id="pgBack" aria-label="Kembali">${ic('chevron-left')}</button>
+      <div class="ttl"><small>${kicker}</small><b>${title}</b></div></div>
+    ${tabs ? `<div class="tabs">${tabs}</div>` : ''}</div><div class="pgBody">${body}</div>`, { full: true });
+  $('pgBack').onclick = onBack;
+}
+const tabsHTML = (list, on) => list.map(([k, t]) => `<button data-tab="${k}" class="${k === on ? 'on' : ''}">${t}</button>`).join('');
+function bindTabs(fn) { document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => fn(b.dataset.tab)); }
 function closePanel() {
   S.modal = false; S.prevOn = false; S.calm = null;
   $('screen').classList.add('hidden');
@@ -410,13 +456,13 @@ function maybeLevelIntro() {
   if (!chapterOpen()) { showLocked(); return; }
   if (save.intro[lv.id]) return;
   const say = `${lv.mentor} Ada tiga misi di bab ini, dan mereka muncul satu per satu. Misi baru muncul setelah kamu cukup jauh menjelajah, dan baru terlihat kalau kamu sudah dekat. Jadi berjalanlah pelan-pelan dan perhatikan sekitarmu.`;
-  showPanel(`<div class="found"><span class="itm">${lv.icon}</span></div>
+  showPanel(`<div class="found"><img class="itm" src="${THUMB(JURNAL[save.level].gambar)}" alt=""></div>
     <h2>Bab ${lv.id}: ${lv.nameId}</h2>
-    <div class="chipRow"><span class="chip">❗ 3 misi bertahap</span><span class="chip">🚶 ±${Math.round(PG.walkNeed(R()))} m per misi</span><span class="chip xp">⭐ s.d. ${PG.XP.mission + PG.XP.firstTry + PG.XP.calm[2] + PG.XP.discover} XP/misi</span></div>
-    <p><b>Fokus:</b> ${lv.focus}</p>
-    <div class="owlRow"><span class="mini">🦉</span><div><b>Uhu:</b> ${say}</div></div>
-    <div class="box aman">🛡️ ${lv.safety}</div>
-    <button class="listen" id="lsn">🔊 Dengarkan Uhu</button>
+    <div class="chipRow"><span class="chip">${ic('scroll-text', 'xs')} 3 submisi bertahap</span><span class="chip">${ic('footprints', 'xs')} ±${Math.round(PG.walkNeed(R()))} m per misi</span><span class="chip xp">${ic('star', 'xs')} s.d. ${PG.XP.mission + PG.XP.firstTry + PG.XP.calm[2] + PG.XP.discover} XP/misi</span></div>
+    <p style="text-align:center"><b>Fokus:</b> ${lv.focus}</p>
+    <div class="owlRow"><span class="mini"></span><div><b>Uhu:</b> ${say}</div></div>
+    <div class="box aman">${ic('shield-check')}<div>${lv.safety}</div></div>
+    <button class="listen" id="lsn">${ic('volume-2', 'sm')} Dengarkan Uhu</button>
     <button class="btn utama" id="go">Ayo jelajah!</button>`);
   speak(say);
   $('lsn').onclick = () => speak(say, true);
@@ -431,10 +477,10 @@ function openEncounter(m) {
   showPanel(`<h2>${c.name}</h2>
     <div class="calmWrap" id="calmWrap"><div class="calmTarget"></div><div class="found" id="itmBox"><span class="itm tap" id="itm">${c.icon}</span></div><div class="calmRing" id="calmRing"></div></div>
     <div class="calmMsg" id="calmMsg"></div>
-    <div class="owlRow"><span class="mini">🦉</span><div><b>Uhu:</b> Hewan dan orang yang butuh bantuan perlu didekati dengan tenang. Ketuk <b>saat lingkaran hijau sekecil mungkin</b>.</div></div>
+    <div class="owlRow"><span class="mini"></span><div><b>Uhu:</b> Hewan dan orang yang butuh bantuan perlu didekati dengan tenang. Ketuk <b>saat lingkaran hijau sekecil mungkin</b>.</div></div>
     <div class="row">
       <button class="btn kedua" id="later">Nanti saja</button>
-      <button class="btn utama" id="help">🤲 Dekati dengan tenang</button>
+      <button class="btn utama" id="help">${ic('hand-heart')} Dekati dengan tenang</button>
     </div>`);
   S.calm = { t0: performance.now(), done: false };
   const tryCalm = () => {
@@ -450,7 +496,7 @@ function openEncounter(m) {
     S.calm.done = true;
     msg.className = 'calmMsg ok'; msg.textContent = ['Baik!', 'Hebat!', 'Luar biasa!'][r] + ` +${PG.XP.calm[r]} XP`;
     if (navigator.vibrate) navigator.vibrate([40, 30, 40]);
-    setTimeout(() => showChallenge(c, save.done[c.id] ? 0 : PG.XP.calm[r]), 900);
+    setTimeout(() => showChallenge(c, save.done[c.id] ? 0 : PG.XP.calm[r], r), 900);
   };
   $('help').onclick = tryCalm;
   $('itm').onclick = tryCalm;
@@ -472,13 +518,13 @@ function drawCalm() {
 
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-function showChallenge(c, calmXp = 0) {
+function showChallenge(c, calmXp = 0, calmR = -1) {
   let tries = 0;
   const opts = shuffle(c.options);
   speak(c.situation);
-  showPanel(`<h2>${c.icon} ${c.name}</h2>
+  showPanel(`<h2>${c.name}</h2>
     <p>${c.situation}</p>
-    <button class="listen" id="lsn">🔊 Dengarkan</button>
+    <button class="listen" id="lsn">${ic('volume-2', 'sm')} Dengarkan</button>
     <div id="opts">${opts.map((o, i) => `<button class="opt" data-i="${i}">${o.t}</button>`).join('')}</div>
     <div id="fb"></div>`);
   $('lsn').onclick = () => speak(c.situation + ' Pilihannya: ' + opts.map((o, i) => (i + 1) + '. ' + o.t).join(' '), true);
@@ -489,36 +535,38 @@ function showChallenge(c, calmXp = 0) {
       const first = !save.done[c.id];
       const xpGot = first ? PG.XP.mission + (tries === 0 ? PG.XP.firstTry : 0) + calmXp : 0;
       if (first) {
-        save.done[c.id] = { tries: tries + 1, t: Date.now() };
+        save.done[c.id] = { tries: tries + 1, t: Date.now(), calm: calmR };
         const sp = spawn(); if (sp) { sp.walk = 0; sp.readyAt = Date.now() + PG.MISSION_WAIT; }
         persist();
-      }
+      } else { save.done[c.id].redo = tries + 1; persist(); }
       if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
       const D = DALIL[c.id];
       const intro = D ? (D.jenis === 'Hadis' ? 'Rasulullah saw. bersabda' : 'Allah swt. berfirman') : '';
       const sayOk = `MasyaAllah, tepat! ${c.lesson}` + (D ? ` ${intro}: ${D.arti} ${D.sumber.replace('QS.', 'Quran surat').replace('HR.', 'Hadis riwayat')}. ${D.jelas}` : '');
       speak(sayOk);
-      showPanel(`<div class="found"><span class="itm">${c.doneIcon}</span></div>
+      showPanel(`<div class="found"><img class="itm" src="${THUMB(c.id)}" alt="${c.name}"></div>
         <h2>MasyaAllah, tepat!</h2>
-        ${first ? `<div class="chipRow"><span class="chip xp">⭐ +${PG.XP.mission} misi</span>${tries === 0 ? `<span class="chip xp">🎯 +${PG.XP.firstTry} tepat pertama</span>` : ''}${calmXp ? `<span class="chip xp">🤲 +${calmXp} tenang</span>` : ''}</div>` : ''}
-        <div class="box ok">✅ ${o.t}</div>
+        <div class="chipRow">${starsHTML(PG.missionStars(save.done[c.id]))}</div>
+        ${first ? `<div class="chipRow"><span class="chip xp">${ic('star', 'xs')} +${PG.XP.mission} misi</span>${tries === 0 ? `<span class="chip xp">${ic('target', 'xs')} +${PG.XP.firstTry} tepat pertama</span>` : ''}${calmXp ? `<span class="chip xp">${ic('hand-heart', 'xs')} +${calmXp} tenang</span>` : ''}</div>` : ''}
+        <div class="box ok">${ic('circle-check')}<div>${o.t}</div></div>
         <p>${c.lesson}</p>
-        ${D ? `<div class="dalil"><div class="jenis">📖 Dalil · ${D.jenis}</div>
+        ${D ? `<div class="dalil"><div class="jenis">${ic('book-open', 'sm')} Dalil · ${D.jenis}</div>
           <div class="arab" lang="ar">${D.arab}</div>
           <div class="arti">“${D.arti}”</div>
           <div class="sumber">(${D.sumber})</div>
-          <div class="owlRow"><span class="mini">🦉</span><div><b>Penjelasan Uhu:</b> ${D.jelas}</div></div></div>` : ''}
-        <button class="listen" id="lsn2">🔊 Dengarkan penjelasan</button>
-        <div class="box aman">🛡️ <b>Tetap aman:</b> ${c.safety}</div>
-        <div class="box diskusi">💬 <b>Diskusikan:</b> ${c.discuss}</div>
-        <button class="btn utama" id="next">Lanjut menjelajah</button>`);
+          <div class="owlRow"><span class="mini"></span><div><b>Penjelasan Uhu:</b> ${D.jelas}</div></div></div>` : ''}
+        <button class="listen" id="lsn2">${ic('volume-2', 'sm')} Dengarkan penjelasan</button>
+        <div class="box aman">${ic('shield-check')}<div><b>Tetap aman:</b> ${c.safety}</div></div>
+        <div class="box diskusi">${ic('message-circle')}<div><b>Diskusikan:</b> ${c.discuss}</div></div>
+        <p class="verif">${ic('info', 'xs')} Dalil tersimpan di Jurnal Belajar. Mohon diperiksa guru PAI.</p>
+        <button class="btn utama" id="next">${S.replay ? 'Kembali' : 'Lanjut menjelajah'}</button>`);
       $('lsn2').onclick = () => speak(sayOk, true);
       if (xpGot) setTimeout(() => gainXP(xpGot, { x: W / 2, y: H * 0.3 }), 300);
-      $('next').onclick = () => { stopSpeak(); afterChallenge(); };
+      $('next').onclick = () => { stopSpeak(); if (S.replay) { const back = S.replay; S.replay = null; back(); } else afterChallenge(); };
     } else {
       tries++;
       btn.classList.add('salah'); btn.disabled = true;
-      $('fb').innerHTML = `<div class="box fb">🦉 <b>Uhu:</b> ${o.fb} <br><b>Coba pilih lagi.</b></div>`;
+      $('fb').innerHTML = `<div class="box fb">${ic('info')}<div><b>Uhu:</b> ${o.fb} <br><b>Coba pilih lagi.</b></div></div>`;
       speak(o.fb + ' Coba pilih lagi.');
     }
   });
@@ -528,13 +576,13 @@ function afterChallenge() {
   const lv = level();
   if (lv.challenges.every(c => save.done[c.id])) {
     const bags = addBags(PG.BAG_CHAPTER, null, true);
-    showPanel(`<div class="found"><span class="itm">${lv.badge.icon}</span></div>
+    showPanel(`<div class="medal" style="border:0;background:none"><div class="em" style="width:96px;height:96px">${ic(CHAP_IC[save.level], 'xl')}</div></div>
       <h2>Lencana baru: ${lv.badge.name}!</h2>
       <p style="text-align:center">Kamu menyelesaikan Bab ${lv.id}: <b>${lv.nameId}</b>.</p>
-      <div class="chipRow"><span class="chip xp">⭐ +${PG.XP.chapter} XP bab</span><span class="chip bag">🛍️ +${bags} kantong</span></div>
-      <div class="box ok">🌱 <b>Aksi nyata minggu ini:</b> ${lv.action}</div>
+      <div class="chipRow"><span class="chip xp">${ic('star', 'xs')} +${PG.XP.chapter} XP bab</span><span class="chip bag">${ic('shopping-bag', 'xs')} +${bags} kantong</span></div>
+      <div class="box ok">${ic('sprout')}<div><b>Aksi nyata minggu ini:</b> ${lv.action} Centang di Jurnal Belajar setelah kamu melakukannya.</div></div>
       ${(speak(`Hebat! Kamu mendapat lencana ${lv.badge.name}. Aksi nyata minggu ini: ${lv.action}`), '')}
-      <button class="btn utama" id="nextLv">${save.level + 1 < LEVELS.length ? 'Lanjut ➜' : 'Lihat hasil akhir'}</button>`);
+      <button class="btn utama" id="nextLv">${save.level + 1 < LEVELS.length ? 'Lanjut' : 'Lihat hasil akhir'}</button>`);
     setTimeout(() => gainXP(PG.XP.chapter, { x: W / 2, y: H * 0.3 }), 300);
     $('nextLv').onclick = () => {
       save.level++; persist();
@@ -543,101 +591,283 @@ function afterChallenge() {
     };
   } else {
     closePanel();
-    toast('Bagus! Terus menjelajah, misi berikutnya akan muncul.');
+    toast('Bagus! Terus menjelajah, submisi berikutnya akan muncul.');
   }
 }
 
 // Bab berikutnya belum terbuka: jelaskan cara mengumpulkan XP
 function showLocked() {
   const lv = level(), need = PG.gateXp(save.level) - save.xp;
-  showPanel(`<div class="found"><span class="itm" style="filter:grayscale(1)">${lv.icon}</span></div>
-    <h2>🔒 Bab ${lv.id}: ${lv.nameId}</h2>
+  showPanel(`<div class="found"><img class="itm" style="filter:grayscale(1) opacity(.6)" src="${THUMB(JURNAL[save.level].gambar)}" alt=""></div>
+    <h2>Bab ${lv.id}: ${lv.nameId}</h2>
     <p style="text-align:center">Bab ini terbuka di <b>Level ${PG.CHAPTER_GATE[save.level]}</b>. Kamu butuh <b>${need} XP</b> lagi.</p>
     <div class="stats">
-      <div class="stat"><b>♻️ +${PG.XP.pickup}</b><small>pungut sampah</small></div>
-      <div class="stat"><b>🌿 +${PG.XP.station}</b><small>kunjungi Pos Hijau</small></div>
-      <div class="stat"><b>🚶 +${PG.XP.walk}</b><small>tiap ${PG.WALK_XP_EVERY} m berjalan</small></div>
-      <div class="stat"><b>🛍️</b><small>kantong untuk memungut sampah</small></div>
+      <div class="stat"><b>+${PG.XP.pickup}</b><small>${ic('recycle', 'xs')} pungut sampah</small></div>
+      <div class="stat"><b>+${PG.XP.station}</b><small>${ic('tent-tree', 'xs')} kunjungi Pos Hijau</small></div>
+      <div class="stat"><b>+${PG.XP.walk}</b><small>${ic('footprints', 'xs')} tiap ${PG.WALK_XP_EVERY} m berjalan</small></div>
+      <div class="stat"><b>${PG.SIDE_QUESTS.filter(q => !save.side[q.id]).length}</b><small>${ic('scroll-text', 'xs')} misi sampingan</small></div>
     </div>
-    <div class="owlRow"><span class="mini">🦉</span><div><b>Uhu:</b> Sambil menunggu, ayo bersihkan area bermain! Sampah muncul sedikit demi sedikit. Kalau kantongmu habis, isi lagi di Pos Hijau.</div></div>
+    <div class="owlRow"><span class="mini"></span><div><b>Uhu:</b> Sambil menunggu, ayo bersihkan area bermain dan selesaikan misi sampingan! Kalau kantongmu habis, isi lagi di Pos Hijau.</div></div>
     <button class="btn utama" id="ok">Ayo jelajah!</button>`);
   $('ok').onclick = closePanel;
 }
 
 function showFinal() {
-  showPanel(`<div class="found"><span class="itm">🏆</span></div>
+  showPanel(`<div class="medal" style="border:0;background:none"><div class="em" style="width:96px;height:96px">${ic('trophy', 'xl')}</div></div>
     <h2>Kamu Penjaga Alam sejati!</h2>
     <p style="text-align:center">Semua 5 bab dan 15 misi selesai.</p>
     <div class="stats">
       <div class="stat"><b>Lv ${PG.levelInfo(save.xp).lv}</b><small>${save.xp} XP</small></div>
-      <div class="stat"><b>♻️ ${save.items}</b><small>sampah dipungut</small></div>
-      <div class="stat"><b>🚶 ${Math.round(save.walked)} m</b><small>dijelajahi</small></div>
-      <div class="stat"><b>🌿 ${save.visits}</b><small>kunjungan Pos Hijau</small></div>
+      <div class="stat"><b>${totalStars()}</b><small>bintang dari 45</small></div>
+      <div class="stat"><b>${save.items}</b><small>sampah dipungut</small></div>
+      <div class="stat"><b>${Math.round(save.walked)} m</b><small>dijelajahi</small></div>
     </div>
     <p>Ingat: akhlak mulia kepada hewan, tumbuhan, air, sesama, dan bumi adalah amal yang terus berlanjut.</p>
     <button class="btn utama" id="keep">Terus menjelajah</button>
+    <button class="btn kedua" id="rep">${ic('chart-column')} Lihat Laporan Belajar</button>
     <button class="btn kedua" id="again">Main lagi dari awal</button>`);
   $('keep').onclick = closePanel;
-  $('again').onclick = () => { resetProgress(); closePanel(); maybeLevelIntro(); };
+  $('rep').onclick = () => showReport();
+  $('again').onclick = () => { if (confirm('Mulai lagi dari awal? Semua progres akan dihapus.')) { resetProgress(); closePanel(); maybeLevelIntro(); } };
 }
 
-function showBadges() {
-  showPanel(`<h2>🎒 Lencanaku</h2>
-    <div class="badges">${LEVELS.map((l, i) => {
-      const n = l.challenges.filter(c => save.done[c.id]).length;
-      return `<div class="badge ${n === 3 ? '' : 'lock'}"><div class="i">${l.badge.icon}</div><b>${l.badge.name}</b><div>${n}/3 misi</div><small>Bab ${l.id} · Lv ${PG.CHAPTER_GATE[i]}</small></div>`;
-    }).join('')}</div>
-    <button class="closeX" id="ok" aria-label="Tutup">✕</button>`);
-  $('ok').onclick = closePanel;
-}
 function showProfile() {
   const L = PG.levelInfo(save.xp);
-  const avatar = document.querySelector('#avatar .kid').outerHTML.replace('class="kid"', 'class="big"');
-  showPanel(`<div class="prof">${avatar}<div style="flex:1">
-      <div style="font-weight:900;font-size:22px">Level ${L.lv}</div>
-      <div style="font-weight:800;color:#14897a">${PG.levelTitle(L.lv)}</div>
+  showPanel(`<button class="closeX" id="ok" aria-label="Tutup">${ic('x')}</button>
+    <div class="prof"><div class="bigLv">${L.lv}</div><div style="flex:1">
+      <small class="kicker">Gelar</small>
+      <div style="font-weight:700;font-size:19px;color:var(--forest)">${PG.levelTitle(L.lv)}</div>
       <div class="xpbar"><i style="width:${(L.frac * 100).toFixed(1)}%"></i></div>
-      <small style="font-weight:800;color:#4b6b70">${L.next ? `${L.have} / ${L.need} XP` : 'Level tertinggi!'}</small></div></div>
+      <small class="meta">${L.next ? `${L.have} / ${L.need} XP menuju Level ${L.lv + 1}` : 'Level tertinggi!'}</small></div></div>
     <div class="stats">
       <div class="stat"><b>${save.xp}</b><small>total XP</small></div>
-      <div class="stat"><b>${Math.round(save.walked)} m</b><small>dijelajahi</small></div>
+      <div class="stat"><b>${totalStars()}/45</b><small>bintang</small></div>
       <div class="stat"><b>${Object.keys(save.done).length}/15</b><small>misi selesai</small></div>
-      <div class="stat"><b>${save.items}</b><small>sampah dipungut</small></div>
+      <div class="stat"><b>${Math.round(save.walked)} m</b><small>dijelajahi</small></div>
     </div>
-    <p style="font-size:13px;color:#4b6b70">Bab baru terbuka di Level ${PG.CHAPTER_GATE.slice(1).join(', ')}.</p>
-    <button class="closeX" id="ok" aria-label="Tutup">✕</button>`);
+    <div class="row"><button class="btn kedua" id="pInv">${ic('backpack')} Inventori</button><button class="btn kedua" id="pRep">${ic('chart-column')} Laporan</button></div>`);
   $('ok').onclick = closePanel;
+  $('pInv').onclick = () => showInventory('badge', closePanel);
+  $('pRep').onclick = () => showReport(closePanel);
 }
 function showBag() {
-  showPanel(`<h2>🛍️ Tas</h2>
+  showPanel(`<button class="closeX" id="ok" aria-label="Tutup">${ic('x')}</button><h2>Kantong sampah</h2>
     <div class="stats">
-      <div class="stat"><b>${save.bags}/${PG.BAG_MAX}</b><small>kantong sampah</small></div>
+      <div class="stat"><b>${save.bags}/${PG.BAG_MAX}</b><small>kantong</small></div>
       <div class="stat"><b>${save.items}</b><small>sampah dipungut</small></div>
     </div>
-    <p>Setiap memungut sampah memakai 1 kantong. Isi lagi di <b>🌿 Pos Hijau</b> (+${PG.BAG_STATION}), saat naik level (+${PG.BAG_LEVELUP}), atau saat menyelesaikan bab (+${PG.BAG_CHAPTER}).</p>
-    <button class="closeX" id="ok" aria-label="Tutup">✕</button>`);
+    <p>Setiap memungut sampah memakai 1 kantong. Isi lagi di <b>Pos Hijau</b> (+${PG.BAG_STATION}), saat naik level (+${PG.BAG_LEVELUP}), saat menyelesaikan bab (+${PG.BAG_CHAPTER}), atau dari hadiah misi sampingan.</p>
+    <button class="btn kedua" id="inv">${ic('backpack')} Lihat benda yang ditemukan</button>`);
   $('ok').onclick = closePanel;
+  $('inv').onclick = () => showInventory('item', closePanel);
 }
 function showMainMenu() {
-  showPanel(`<div class="menuGrid">
-      <button class="mItem" id="mmP"><span>🧒</span>Profil</button>
-      <button class="mItem" id="mmB"><span>🏅</span>Lencana</button>
-      <button class="mItem" id="mmT"><span>🛍️</span>Tas</button>
-      <button class="mItem" id="mmS"><span>⚙️</span>Pengaturan</button>
-    </div>
-    <button class="closeX" id="ok" aria-label="Tutup">✕</button>`);
-  $('mmP').onclick = showProfile; $('mmB').onclick = showBadges; $('mmT').onclick = showBag; $('mmS').onclick = showMenu;
+  const items = [['mmB', 'scroll-text', 'Buku Misi'], ['mmJ', 'book-open', 'Jurnal'], ['mmI', 'backpack', 'Inventori'], ['mmR', 'chart-column', 'Laporan'],
+    ['mmP', 'user-round', 'Profil'], ['mmS', 'settings', 'Pengaturan']];
+  showPanel(`<button class="closeX" id="ok" aria-label="Tutup">${ic('x')}</button><h2>Menu</h2>
+    <div class="menuGrid">${items.map(([id, i, t]) => `<button class="mItem" id="${id}"><span>${ic(i)}</span>${t}</button>`).join('')}</div>`);
+  const back = showMainMenu;
+  $('mmB').onclick = () => showMissionBook('main', back); $('mmJ').onclick = () => showJournal(save.level >= LEVELS.length ? 0 : save.level, back);
+  $('mmI').onclick = () => showInventory('badge', back); $('mmR').onclick = () => showReport(back);
+  $('mmP').onclick = showProfile; $('mmS').onclick = showMenu;
   $('ok').onclick = closePanel;
 }
+
+// ---------- Buku Misi ----------
+function missionState(L, c, i) {
+  if (save.done[c.id]) return 'done';
+  if (L > save.level || (L === save.level && !chapterOpen())) return 'lock';
+  if (L < save.level) return 'done';
+  const sp = save.spawns[L], m = sp && sp.missions[i];
+  if (!m) return 'wait';
+  return isRevealed(m) ? 'near' : 'hidden';
+}
+const STATE_TXT = { done: ['ok', 'Selesai'], lock: ['', 'Terkunci'], wait: ['', 'Belum muncul'], hidden: ['act', 'Tersembunyi'], near: ['act', 'Di dekatmu'] };
+function showMissionBook(tab = 'main', onBack = closePanel, openId = null) {
+  const back = () => showMissionBook(tab, onBack);
+  let body = '';
+  if (tab === 'main') {
+    body = LEVELS.map((lv, L) => {
+      const n = lv.challenges.filter(c => save.done[c.id]).length, locked = L > save.level || (L === save.level && !chapterOpen());
+      const cur = L === save.level, J = JURNAL[L];
+      const stars = lv.challenges.reduce((a, c) => a + PG.missionStars(save.done[c.id]), 0);
+      return `<div class="kartu" id="ch${L}">
+        <div class="mCard"><div class="thumb ${locked ? 'lock' : ''}"><img src="${THUMB(J.gambar)}" alt=""></div>
+          <div class="info"><small>Misi utama · Bab ${lv.id}${cur && !locked ? ' · aktif' : ''}</small><b>${lv.nameId}</b>
+            <div class="pbar"><i style="width:${n / 3 * 100}%"></i></div>
+            <div class="meta">${locked ? `${ic('lock', 'xs')} Terbuka di Level ${PG.CHAPTER_GATE[L]}` : `${n}/3 submisi · ${stars}/9 bintang`}</div></div></div>
+        <details class="det" ${openId && lv.challenges.some(c => c.id === openId) || (cur && !openId) ? 'open' : ''}><summary>${ic('chevron-down', 'sm chev')} Detail, tujuan, dan hadiah</summary>
+          <h3>${ic('target', 'sm')} Tujuan pembelajaran</h3><ul class="goal">${J.tujuan.map(t => `<li>${t}</li>`).join('')}</ul>
+          <h3>${ic('list-checks', 'sm')} Submisi</h3>
+          <div class="subList">${lv.challenges.map((c, i) => {
+            const st = missionState(L, c, i), [cls, txt] = STATE_TXT[st], show = st === 'done' || st === 'near' || st === 'hidden';
+            return `<button class="sub2 ${st === 'wait' || st === 'lock' ? 'wait' : ''}" data-id="${c.id}" data-st="${st}"><img src="${THUMB(c.id)}" alt="">
+              <span><b>${show ? c.name : 'Submisi ' + (i + 1)}</b><br>${st === 'done' ? starsHTML(PG.missionStars(save.done[c.id])) : `<small class="meta">${st === 'near' ? 'Ketuk tombol Bantu saat dekat' : st === 'hidden' ? 'Jelajahi area untuk menemukannya' : 'Muncul setelah kamu menjelajah'}</small>`}</span>
+              <span class="st ${cls}">${txt}</span></button>`;
+          }).join('')}</div>
+          <h3>${ic('scroll-text', 'sm')} Instruksi</h3>
+          <p style="font-size:13.5px">${lv.mentor}</p>
+          <div class="box aman">${ic('shield-check')}<div>${lv.safety}</div></div>
+          <h3>${ic('gift', 'sm')} Hadiah</h3>
+          <div class="rew"><span class="chip xp">${ic('star', 'xs')} ±${PG.XP.mission + PG.XP.firstTry} XP per submisi</span><span class="chip xp">+${PG.XP.chapter} XP bab</span>
+            <span class="chip bag">${ic('shopping-bag', 'xs')} +${PG.BAG_CHAPTER} kantong</span><span class="chip">${ic('award', 'xs')} Lencana ${lv.badge.name}</span></div>
+        </details></div>`;
+    }).join('');
+  } else {
+    body = `<p class="meta">Misi sampingan bisa dikerjakan kapan saja. Ketuk <b>Klaim</b> saat sudah selesai.</p>` + PG.SIDE_QUESTS.map(q => {
+      const v = Math.min(q.goal, q.stat(save)), ok = v >= q.goal, claimed = save.side[q.id];
+      return `<div class="kartu"><div class="mCard"><div class="thumb" style="color:var(--forest)">${ic(q.icon, 'xl')}</div>
+        <div class="info"><small>Misi sampingan</small><b>${q.name}</b><div class="meta">${q.desc}</div>
+          <div class="pbar gold"><i style="width:${v / q.goal * 100}%"></i></div>
+          <div class="meta">${v}/${q.goal}${q.unit ? ' ' + q.unit : ''} · Hadiah ${q.xp} XP${q.bags ? ` + ${q.bags} kantong` : ''}</div></div></div>
+        ${claimed ? `<div class="rew"><span class="chip bag">${ic('check', 'xs')} Hadiah sudah diklaim</span></div>` : ok ? `<button class="btn emas kecil" data-claim="${q.id}">${ic('gift', 'sm')} Klaim hadiah</button>` : ''}</div>`;
+    }).join('');
+  }
+  const nSide = PG.SIDE_QUESTS.filter(q => !save.side[q.id] && q.stat(save) >= q.goal).length;
+  showPage('Buku Misi', 'Petualangan Penjaga', tabsHTML([['main', 'Misi utama'], ['side', `Sampingan${nSide ? ' (' + nSide + ')' : ''}`]], tab), body, onBack);
+  bindTabs((t) => showMissionBook(t, onBack));
+  document.querySelectorAll('.sub2').forEach(b => b.onclick = () => {
+    const c = challengeById(b.dataset.id), st = b.dataset.st;
+    if (st === 'done') { S.replay = back; showChallenge(c); }
+    else if (st === 'near') toast('Tutup buku, lalu ketuk tombol Bantu saat kamu sudah dekat.');
+    else toast(st === 'lock' ? 'Bab ini belum terbuka.' : 'Submisi ini belum ditemukan. Terus jelajahi area bermain.');
+  });
+  document.querySelectorAll('[data-claim]').forEach(b => b.onclick = () => {
+    const q = PG.SIDE_QUESTS.find(x => x.id === b.dataset.claim);
+    if (save.side[q.id] || q.stat(save) < q.goal) return;
+    save.side[q.id] = Date.now(); persist();
+    if (q.bags) addBags(q.bags, { x: W / 2, y: H * 0.5 });
+    gainXP(q.xp, { x: W / 2, y: H * 0.4 });
+    toast(`Hadiah "${q.name}" diklaim!`);
+    showMissionBook('side', onBack);
+  });
+  if (openId) { const el = document.querySelector(`[data-id="${openId}"]`); if (el) el.scrollIntoView({ block: 'center' }); }
+}
+
+// ---------- Jurnal Belajar PAI ----------
+function showJournal(ch = 0, onBack = closePanel) {
+  const J = JURNAL[ch], lv = LEVELS[ch];
+  const tabs = JURNAL.map((j, i) => [String(i), `${i + 1}. ${j.judul.replace('Akhlak terhadap ', '')}`]);
+  const nDone = lv.challenges.filter(c => save.done[c.id]).length;
+  const body = `<div class="chapHero"><img src="${THUMB(J.gambar)}" alt=""><div><small>Bab ${ch + 1} · ${lv.tp}</small><b>${J.judul}</b>
+      <div style="font-size:12.5px;opacity:.85;margin-top:4px">${nDone}/3 dalil terbuka dari misi ${lv.nameId}</div></div></div>
+    <h3>${ic('target', 'sm')} Tujuan</h3><ul class="goal">${J.tujuan.map(t => `<li>${t}</li>`).join('')}</ul>
+    <h3>${ic('book-open', 'sm')} Materi singkat</h3>${J.materi.map(p => `<p style="font-size:14.5px">${p}</p>`).join('')}
+    <button class="listen" id="jLsn">${ic('volume-2', 'sm')} Dengarkan materi</button>
+    <h3>${ic('scroll-text', 'sm')} Dalil</h3>
+    <p class="verif">${ic('info', 'xs')} Ayat dan hadis di jurnal ini perlu diperiksa guru PAI sebelum dipakai di kelas.</p>
+    ${lv.challenges.map(c => {
+      const D = DALIL[c.id];
+      if (!D) return '';
+      if (!save.done[c.id]) return `<div class="dalil lock">${ic('lock', 'sm')}<div>Selesaikan misi <b>${missionState(ch, c, lv.challenges.indexOf(c)) === 'lock' || missionState(ch, c, lv.challenges.indexOf(c)) === 'wait' ? 'di bab ini' : c.name}</b> untuk membuka dalil ini.</div></div>`;
+      return `<div class="dalil"><div class="jenis">${ic('book-open', 'sm')} ${D.jenis} · ${c.name}</div>
+        <div class="arab" lang="ar">${D.arab}</div><div class="arti">“${D.arti}”</div><div class="sumber">(${D.sumber})</div>
+        <p style="font-size:13.5px;margin:6px 0 0">${D.jelas}</p></div>`;
+    }).join('')}
+    <h3>${ic('sprout', 'sm')} Aktivitas</h3>
+    ${[...J.aktivitas, lv.action].map((a, i) => `<label class="check"><input type="checkbox" data-act="${ch}_${i}" ${save.acts[ch + '_' + i] ? 'checked' : ''}><span>${a}</span></label>`).join('')}
+    <h3>${ic('notebook-pen', 'sm')} Refleksi</h3>
+    <p style="font-size:14px"><b>${J.refleksi}</b></p>
+    <textarea class="refl" id="refl" placeholder="Tulis jawabanmu di sini…">${(save.refl[ch] || '').replace(/</g, '&lt;')}</textarea>
+    <div class="saved" id="reflSaved">${save.refl[ch] ? 'Tersimpan di HP ini.' : ''}</div>`;
+  showPage('Jurnal Belajar PAI', `Bab ${ch + 1}: ${J.judul}`, tabsHTML(tabs, String(ch)), body, onBack);
+  bindTabs((t) => showJournal(+t, onBack));
+  $('jLsn').onclick = () => speak(J.judul + '. ' + J.materi.join(' '), true);
+  document.querySelectorAll('[data-act]').forEach(cb => cb.onchange = () => { save.acts[cb.dataset.act] = cb.checked ? Date.now() : 0; if (!cb.checked) delete save.acts[cb.dataset.act]; persist(); });
+  let rT = 0;
+  $('refl').oninput = (e) => { clearTimeout(rT); rT = setTimeout(() => { save.refl[ch] = e.target.value; persist(); $('reflSaved').textContent = 'Tersimpan di HP ini.'; }, 500); };
+  document.querySelector('.tabs button.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+
+// ---------- Inventori & penghargaan ----------
+function showInventory(tab = 'badge', onBack = closePanel) {
+  const L = PG.levelInfo(save.xp);
+  let body = `<div class="stats" style="grid-template-columns:repeat(3,1fr)">
+      <div class="stat"><b>${totalStars()}</b><small>${ic('star', 'xs')} bintang</small></div>
+      <div class="stat"><b>${LEVELS.filter(l => l.challenges.every(c => save.done[c.id])).length}/5</b><small>lencana</small></div>
+      <div class="stat"><b>${save.items}</b><small>benda</small></div></div>`;
+  if (tab === 'badge') body += `<div class="grid3">${LEVELS.map((l, i) => {
+      const n = l.challenges.filter(c => save.done[c.id]).length;
+      return `<div class="medal ${n === 3 ? '' : 'lock'}"><div class="em">${ic(CHAP_IC[i])}</div><b>${l.badge.name}</b><small>${n}/3 · Bab ${l.id}</small></div>`;
+    }).join('')}</div>`;
+  else if (tab === 'koleksi') body += `<p class="meta">Makhluk dan tempat yang sudah kamu bantu.</p><div class="grid3">${LEVELS.flatMap(l => l.challenges).map(c => {
+      const d = save.done[c.id];
+      return `<div class="medal ${d ? '' : 'lock'}"><img src="${THUMB(c.id)}" alt=""><b>${d ? c.name : '???'}</b>${d ? starsHTML(PG.missionStars(d)) : '<small>belum</small>'}</div>`;
+    }).join('')}</div>`;
+  else if (tab === 'item') body += `<p class="meta">Sampah yang kamu pungut dan buang di kantong.</p><div class="grid3">${ITEMS.map((it, k) => {
+      const n = save.itemsBy[k] || 0;
+      return `<div class="medal ${n ? '' : 'lock'}"><img src="${THUMB('item' + k)}" alt=""><b>${it.name}</b><small>× ${n}</small></div>`;
+    }).join('')}</div>${save.items > Object.values(save.itemsBy).reduce((a, b) => a + b, 0) ? '<p class="meta">Sebagian sampah dipungut sebelum jenisnya dicatat.</p>' : ''}`;
+  else if (tab === 'capai') body += `<div class="subList">${PG.ACHIEVEMENTS.map(a => {
+      const ok = a.ok(save);
+      return `<div class="sub2 ${ok ? '' : 'wait'}"><span class="medal ${ok ? '' : 'lock'}" style="padding:0;border:0;background:none"><span class="em" style="width:40px;height:40px;margin:0">${ic(a.icon, 'sm')}</span></span>
+        <span><b>${a.name}</b><br><small class="meta">${a.desc}</small></span><span class="st ${ok ? 'ok' : ''}">${ok ? 'Tercapai' : 'Belum'}</span></div>`;
+    }).join('')}</div>`;
+  else body += `<p class="meta">Gelar naik bersama level pemainmu (sekarang Level ${L.lv}).</p><div class="titleLad">${PG.TITLES.map(([lv, t], i) => {
+      const nextLv = PG.TITLES[i + 1] ? PG.TITLES[i + 1][0] : 99, on = L.lv >= lv && L.lv < nextLv;
+      return `<div class="${on ? 'on' : L.lv < lv ? 'lock' : ''}">${ic(on ? 'crown' : L.lv < lv ? 'lock' : 'check', 'sm')}<span>${t}</span><small>Level ${lv}</small></div>`;
+    }).join('')}</div>`;
+  showPage('Inventori', 'Penghargaan Penjaga', tabsHTML([['badge', 'Lencana'], ['koleksi', 'Koleksi'], ['item', 'Benda'], ['capai', 'Pencapaian'], ['gelar', 'Gelar']], tab), body, onBack);
+  bindTabs((t) => showInventory(t, onBack));
+}
+
+// ---------- Laporan Belajar ----------
+function reportData() {
+  const all = LEVELS.flatMap((l, L) => l.challenges.map(c => ({ c, L, d: save.done[c.id] })));
+  const done = all.filter(x => x.d);
+  const mastered = done.filter(x => x.d.tries === 1 || x.d.redo === 1);
+  const redo = done.filter(x => !(x.d.tries === 1 || x.d.redo === 1));
+  const avg = done.length ? Math.round(done.reduce((a, x) => a + PG.quizScore(x.d.tries), 0) / done.length) : 0;
+  return { all, done, mastered, redo, avg };
+}
+function showReport(onBack = closePanel) {
+  const R0 = reportData();
+  const calm = R0.done.filter(x => x.d.calm != null && x.d.calm >= 0);
+  const calmCnt = [0, 1, 2].map(k => calm.filter(x => x.d.calm === k).length);
+  const body = `<div class="stats" style="grid-template-columns:repeat(3,1fr)">
+      <div class="stat"><b>${R0.done.length}/15</b><small>misi</small></div>
+      <div class="stat"><b>${R0.avg}</b><small>rata-rata kuis</small></div>
+      <div class="stat"><b>${totalStars()}/45</b><small>bintang</small></div></div>
+    <h3>${ic('chart-column', 'sm')} Progres tiap bab</h3>
+    ${LEVELS.map((l, L) => { const n = l.challenges.filter(c => save.done[c.id]).length; return `<div class="repRow"><span class="nm">Bab ${l.id}. ${JURNAL[L].judul}<div class="pbar"><i style="width:${n / 3 * 100}%"></i></div></span><span class="sc">${n}/3</span></div>`; }).join('')}
+    <h3>${ic('clipboard-list', 'sm')} Nilai kuis</h3>
+    ${R0.done.length ? R0.done.map(x => { const sc = PG.quizScore(x.d.tries); return `<div class="repRow"><span class="nm">${x.c.name}<br><small class="meta">${x.d.tries} kali mencoba${x.d.redo ? ` · ulang: ${x.d.redo}x` : ''}</small></span><span class="sc ${sc < 70 ? 'low' : sc < 100 ? 'mid' : ''}">${sc}</span></div>`; }).join('') : '<p class="empty">Belum ada kuis yang dikerjakan.</p>'}
+    <h3>${ic('target', 'sm')} Hasil mini-game</h3>
+    <div class="repRow"><span class="nm">Dekati dengan tenang<br><small class="meta">Luar biasa ${calmCnt[2]} · Hebat ${calmCnt[1]} · Baik ${calmCnt[0]}</small></span><span class="sc">${calm.length}</span></div>
+    <div class="repRow"><span class="nm">Putar Pos Hijau</span><span class="sc">${save.visits}</span></div>
+    <div class="repRow"><span class="nm">Sampah dipungut</span><span class="sc">${save.items}</span></div>
+    <div class="repRow"><span class="nm">Jarak jelajah</span><span class="sc">${Math.round(save.walked)} m</span></div>
+    <h3>${ic('circle-check', 'sm')} Materi yang sudah dikuasai</h3>
+    <div>${R0.mastered.length ? R0.mastered.map(x => `<span class="tagOk">${ic('check', 'xs')} ${x.c.name}</span>`).join('') : '<p class="meta">Belum ada. Jawab benar pada percobaan pertama untuk menguasai materi.</p>'}</div>
+    <h3>${ic('rotate-ccw', 'sm')} Materi yang perlu diulang</h3>
+    <div>${R0.redo.length ? R0.redo.map(x => `<button class="tagRe" data-redo="${x.c.id}">${ic('rotate-ccw', 'xs')} ${x.c.name}</button>`).join('') + '<p class="meta">Ketuk untuk mengulang kuisnya (tanpa XP). Jika benar pada percobaan pertama, materi pindah ke "dikuasai".</p>' : '<p class="meta">Tidak ada. Bagus!</p>'}</div>
+    <h3>${ic('notebook-pen', 'sm')} Refleksi siswa</h3>
+    ${JURNAL.map((j, i) => save.refl[i] && save.refl[i].trim() ? `<div class="kartu"><small class="meta">${j.judul}</small><p style="margin:4px 0 0;font-size:14px">${save.refl[i].replace(/</g, '&lt;')}</p></div>` : '').join('') || '<p class="meta">Belum ada refleksi. Tulis di Jurnal Belajar.</p>'}
+    <button class="btn utama" id="copyRep">${ic('copy')} Salin laporan untuk guru</button>
+    <p class="meta" style="text-align:center">Laporan hanya tersimpan di HP ini.</p>`;
+  showPage('Laporan Belajar', 'Perkembangan Penjaga', '', body, onBack);
+  document.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => { S.replay = () => showReport(onBack); showChallenge(challengeById(b.dataset.redo)); });
+  $('copyRep').onclick = async () => {
+    const L = PG.levelInfo(save.xp);
+    const txt = [`Laporan Belajar AR Guardian of Nature`, `Level ${L.lv} (${PG.levelTitle(L.lv)}), ${save.xp} XP, ${totalStars()}/45 bintang`,
+      `Misi selesai: ${R0.done.length}/15, rata-rata kuis: ${R0.avg}`,
+      ...LEVELS.map((l, i) => `Bab ${l.id} ${JURNAL[i].judul}: ${l.challenges.filter(c => save.done[c.id]).length}/3`),
+      `Dikuasai: ${R0.mastered.map(x => x.c.name).join(', ') || '-'}`, `Perlu diulang: ${R0.redo.map(x => x.c.name).join(', ') || '-'}`,
+      `Sampah dipungut: ${save.items}, Pos Hijau: ${save.visits}, jarak: ${Math.round(save.walked)} m`,
+      ...JURNAL.map((j, i) => save.refl[i] ? `Refleksi ${j.judul}: ${save.refl[i]}` : '').filter(Boolean)].join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('Laporan disalin. Tempel di WhatsApp atau catatan untuk guru.'); }
+    catch (e) { showPanel(`<h2>Salin laporan</h2><textarea class="refl" style="min-height:240px" readonly>${txt.replace(/</g, '&lt;')}</textarea><button class="btn utama" id="ok">Tutup</button>`); $('ok').onclick = () => showReport(onBack); }
+  };
+}
+
 // Pos Hijau: ketuk/usap piringan untuk memutar → kantong + XP, lalu mengisi ulang
 function openStation(st) {
   const used = stationUsed(st);
   const left = Math.ceil((PG.STATION_COOLDOWN - (Date.now() - (st.used || 0))) / 1000);
-  showPanel(`<h2>🌿 Pos Hijau</h2>
-    <div class="stDisc ${used ? 'used' : ''}" id="disc">🌿</div>
+  showPanel(`<button class="closeX" id="ok" aria-label="Tutup">${ic('x')}</button><h2>Pos Hijau</h2>
+    <div class="stDisc ${used ? 'used' : ''}" id="disc">${ic('leaf')}</div>
     <div class="calmMsg" id="stMsg">${used ? `Sedang mengisi ulang… ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Usap atau ketuk piringan untuk memutar!'}</div>
-    <p style="text-align:center;font-size:14px">Pos Hijau memberi kantong untuk memungut sampah. Setelah diputar, pos perlu ${Math.round(PG.STATION_COOLDOWN / 60000 * 10) / 10} menit untuk terisi lagi.</p>
-    <button class="closeX" id="ok" aria-label="Tutup">✕</button>`);
+    <p style="text-align:center;font-size:14px">Pos Hijau memberi kantong untuk memungut sampah. Setelah diputar, pos perlu ${(Math.round(PG.STATION_COOLDOWN / 60000 * 10) / 10).toLocaleString('id-ID')} menit untuk terisi lagi.</p>`);
   $('ok').onclick = closePanel;
   if (used) return;
   const disc = $('disc');
@@ -652,34 +882,24 @@ function openStation(st) {
       $('stMsg').textContent = got ? `+${got} kantong!` : 'Tasmu sudah penuh.';
       const tips = ['Membuang sampah pada tempatnya adalah bagian dari iman yang menjaga kebersihan.', 'Pisahkan sampah organik dan anorganik ya!', 'Jangan lupa cuci tangan setelah memungut sampah.'];
       owlSay(tips[save.visits % tips.length], 5000, false);
-      gainXP(PG.XP.station, { x: W / 2, y: H * 0.38 }, '🌿');
+      gainXP(PG.XP.station, { x: W / 2, y: H * 0.38 });
     }, 1300);
   };
   disc.addEventListener('pointerdown', spin);
 }
-function showNearbyInfo() {
-  if (!chapterOpen()) { showLocked(); return; }
-  const sp = spawn(), lv = level();
-  showPanel(`<h2>Sekitar</h2>
-    <div class="badges">${lv.challenges.map((c, i) => {
-      const m = sp && sp.missions[i], done = save.done[c.id];
-      const st = done ? 'Selesai ✅' : !m ? 'Belum muncul' : isRevealed(m) ? 'Ada di dekatmu! ❗' : 'Tersembunyi di area';
-      return `<div class="badge ${done || (m && isRevealed(m)) ? '' : 'lock'}"><div class="i" style="${m || done ? '' : 'filter:brightness(0) opacity(.4)'}">${done ? c.doneIcon : c.icon}</div><b>${m || done ? c.name : '???'}</b><div>${st}</div></div>`;
-    }).join('')}</div>
-    <p style="font-size:14px">👣 Jejak kaki menunjukkan perkiraan jarak: 👣 dekat, 👣👣 sedang, 👣👣👣 jauh. Arahnya harus kamu cari sendiri dengan menjelajah!</p>
-    <button class="closeX" id="ok" aria-label="Tutup">✕</button>`);
-  $('ok').onclick = closePanel;
-}
 function showMenu() {
-  showPanel(`<h2>⚙️ Menu</h2>
-    <div class="box aman">🛡️ Main bersama orang dewasa, berhenti sebelum melihat layar, tetap di dalam lingkaran kuning, jauhi jalan raya, kolam, dan tangga.</div>
-    <p style="font-size:13px">📖 Kutipan ayat dan hadis sebaiknya diperiksa guru PAI sebelum dipakai di kelas.</p>
-    <details style="font-size:12px;margin:6px 0"><summary>🎨 Kredit model 3D</summary>
-      <p>Bu Siti: dibuat dengan Meshy AI.<br>Tong sampah (GurJas Studios), drum (Jorge Camacho), kantong sampah (Benny Weimer), jeriken & kaleng (Rahul Chaudhary): Poly Haven, lisensi CC0.<br>Dari Sketchfab, lisensi CC BY 4.0 (creativecommons.org/licenses/by/4.0), sudah dirampingkan dan diubah ukurannya: Uhu = "Great Horned Owl" oleh Innovation Studio; Pak Yohanes = "Casual Man -RIGGED-" oleh NABEEL619; kucing = "An Animated Cat" oleh Evil_Katz; burung = "Sparrow" oleh Chenchanchong; ayam = "Realistic Brown Chicken Hen" oleh 3Dima (Hdjusj); ikan = "Koi Fish" oleh SDPM Esare.<br>Model lain dibuat dengan kode.</p></details>
+  showPanel(`<button class="closeX" id="ok" aria-label="Tutup">${ic('x')}</button><h2>Pengaturan</h2>
+    <div class="box aman">${ic('shield-check')}<div>Main bersama orang dewasa, berhenti sebelum melihat layar, tetap di dalam Area Aman, jauhi jalan raya, kolam, dan tangga.</div></div>
+    <label class="check"><input type="checkbox" id="setVoice" ${save.voice ? 'checked' : ''}><span>Suara penjelasan Uhu</span></label>
+    <p class="verif">${ic('info', 'xs')} Kutipan ayat dan hadis sebaiknya diperiksa guru PAI sebelum dipakai di kelas.</p>
+    <details class="det" style="font-size:12px;margin:6px 0"><summary>${ic('chevron-down', 'sm chev')} Kredit model 3D dan ikon</summary>
+      <p>Bu Siti: dibuat dengan Meshy AI.<br>Tong sampah (GurJas Studios), drum (Jorge Camacho), kantong sampah (Benny Weimer), jeriken & kaleng (Rahul Chaudhary): Poly Haven, lisensi CC0.<br>Dari Sketchfab, lisensi CC BY 4.0 (creativecommons.org/licenses/by/4.0), sudah dirampingkan dan diubah ukurannya: Uhu = "Great Horned Owl" oleh Innovation Studio; Pak Yohanes = "Casual Man -RIGGED-" oleh NABEEL619; kucing = "An Animated Cat" oleh Evil_Katz; burung = "Sparrow" oleh Chenchanchong; ayam = "Realistic Brown Chicken Hen" oleh 3Dima (Hdjusj); ikan = "Koi Fish" oleh SDPM Esare.<br>Ikon: Lucide (lisensi ISC). Huruf: Lexend (SIL Open Font License).<br>Model lain dibuat dengan kode.</p></details>
     <button class="btn utama" id="m1">Lanjut main</button>
     <button class="btn kedua" id="m2">Pindahkan area bermain ke sini</button>
     <button class="btn kedua" id="m3">Ke layar awal</button>
     <button class="btn kedua" id="m4">Hapus semua progres</button>`);
+  $('ok').onclick = closePanel;
+  $('setVoice').onchange = (e) => { save.voice = e.target.checked; persist(); updateVoiceBtn(); if (!save.voice) stopSpeak(); };
   $('m1').onclick = closePanel;
   $('m2').onclick = () => {
     if (S.mode === 'gps' && S.hasFix && save.base) { // pindahkan Pos ke posisi sekarang
@@ -709,11 +929,15 @@ function toStart() {
   $('hud').classList.add('hidden'); $('outArea').classList.add('hidden'); $('tooFast').classList.add('hidden');
   $('start').classList.remove('hidden');
 }
-$('orb').onclick = showMainMenu;
-$('avatar').onclick = showProfile;
+$('navMenu').onclick = showMainMenu;
+$('plCard').onclick = showProfile;
+$('starChip').onclick = () => showInventory('koleksi');
 $('bagChip').onclick = showBag;
-$('nearby').onclick = showNearbyInfo;
-$('chapChip').onclick = () => chapterOpen() || save.level >= LEVELS.length ? (save.level >= LEVELS.length ? showFinal() : showNearbyInfo()) : showLocked();
+$('navMisi').onclick = () => showMissionBook('main');
+$('navJurnal').onclick = () => showJournal(Math.min(save.level, LEVELS.length - 1));
+$('questDetail').onclick = () => { const a = activeMission(); if (save.level >= LEVELS.length) showFinal(); else if (!chapterOpen()) showLocked(); else showMissionBook('main', closePanel, a && a.id); };
+$('questHead').onclick = () => { save.questMin = !save.questMin; persist(); $('quest').classList.toggle('min', save.questMin); };
+$('quest').classList.toggle('min', !!save.questMin);
 
 // ---------- Peta ----------
 let W = 0, H = 0, DPR = 1;
@@ -727,17 +951,8 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-function view() {
-  const top = 120, bottom = 80;
-  const cx = W / 2, cy = top + (H - top - bottom) / 2;
-  const ppm = (Math.min(W, H - top - bottom) / 2 - 14) / (R() * 1.08);
-  return { cx, cy, ppm };
-}
+const view = () => mapView(W, H, R());
 const toScreen = (v, p) => ({ sx: v.cx + p.x * v.ppm, sy: v.cy - p.y * v.ppm });
-
-// Dekorasi tetap (acak sekali per sesi)
-const deco = [];
-for (let i = 0; i < 140; i++) deco.push({ u: Math.random() * 2 - 1, v: Math.random() * 2 - 1, k: Math.random() });
 
 function emoji(ch, x, y, size) {
   ctx.fillStyle = '#000'; // warna solid agar emoji tidak pudar
@@ -747,100 +962,27 @@ function emoji(ch, x, y, size) {
 }
 
 function draw(t) {
-  const v = view();
-  // Latar rumput
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#8fd08f'); g.addColorStop(1, '#6db86f');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const span = Math.max(W, H) / v.ppm;
-  for (const d of deco) {
-    const p = { x: d.u * span * 0.6, y: d.v * span * 0.6 };
-    const { sx, sy } = toScreen(v, p);
-    const inside = Math.hypot(p.x, p.y) < R();
-    if (d.k < 0.55) { ctx.fillStyle = 'rgba(40,110,50,.25)'; ctx.beginPath(); ctx.ellipse(sx, sy, 6, 3, 0, 0, 7); ctx.fill(); }
-    else if (!inside && d.k > 0.8) emoji(d.k > 0.93 ? '🌲' : '🌳', sx, sy, 30);
-    else if (inside && d.k > 0.9) emoji('🌼', sx, sy, 14);
-  }
-  // Area bermain
-  const c0 = toScreen(v, { x: 0, y: 0 });
-  ctx.fillStyle = 'rgba(255,255,220,.25)';
-  ctx.beginPath(); ctx.arc(c0.sx, c0.sy, R() * v.ppm, 0, 7); ctx.fill();
-  ctx.setLineDash([14, 10]); ctx.lineWidth = 5; ctx.strokeStyle = '#ffd54a';
-  ctx.beginPath(); ctx.arc(c0.sx, c0.sy, R() * v.ppm, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-  emoji('⛺', c0.sx, c0.sy, 30);
-  ctx.fillStyle = '#1f4d2c'; ctx.font = 'bold 12px system-ui'; ctx.fillText('Pos', c0.sx, c0.sy + 24);
-
-  // Pos Hijau (selalu terlihat)
-  for (const st of save.stations || []) {
-    const { sx, sy } = toScreen(v, st), u = stationUsed(st);
-    ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(sx, sy + 18, 12, 4, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#7a5232'; ctx.fillRect(sx - 2, sy - 4, 4, 22);
-    ctx.save(); ctx.translate(sx, sy - 10); ctx.scale(Math.cos(t / 500), 1);
-    ctx.fillStyle = u ? '#8a7ab8' : '#1fb5a0'; ctx.beginPath(); ctx.arc(0, 0, 14, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
-    emoji('🌿', sx, sy - 10, 14);
-  }
-  const sp = spawn();
-  if (sp && S.hasFix) {
-    // Sampah
-    for (const it of S.items) {
-      if (it.taken || !isRevealed(it)) continue;
-      const { sx, sy } = toScreen(v, it);
-      ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(sx, sy + 12, 10, 4, 0, 0, 7); ctx.fill();
-      emoji(ITEMS[it.k].icon, sx, sy + Math.sin(t / 400 + it.x) * 2, 22);
-    }
-    // Misi
-    for (const m of sp.missions) {
-      const c = challengeById(m.id);
-      const { sx, sy } = toScreen(v, m);
-      if (save.done[m.id]) {
-        emoji(c.doneIcon, sx, sy, 26); emoji('✅', sx + 14, sy - 14, 14);
-        continue;
-      }
-      if (!isRevealed(m)) continue;
-      const near = Math.hypot(m.x - S.P.x, m.y - S.P.y) <= reach();
-      const pr = 26 + (Math.sin(t / 300) + 1) * 6;
-      ctx.strokeStyle = near ? 'rgba(255,215,0,.9)' : 'rgba(255,255,255,.7)'; ctx.lineWidth = near ? 5 : 3;
-      ctx.beginPath(); ctx.arc(sx, sy, pr, 0, 7); ctx.stroke();
-      ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(sx, sy + 24, 16, 5, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = near ? '#fff6c8' : '#ffffff';
-      ctx.beginPath(); ctx.arc(sx, sy, 22, 0, 7); ctx.fill();
-      emoji(c.icon, sx, sy + 1, 26);
-      ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(sx + 17, sy - 17, 9, 0, 7); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.fillText('!', sx + 17, sy - 16);
-      if (near) { ctx.fillStyle = '#1f4d2c'; ctx.font = 'bold 13px system-ui'; ctx.fillText('Ketuk aku!', sx, sy + 40); }
-    }
-  }
-
-  // Pemain
-  if (S.hasFix) {
-    const { sx, sy } = toScreen(v, S.P);
-    if (S.mode === 'gps' && S.acc) {
-      ctx.fillStyle = 'rgba(66,133,244,.15)'; ctx.beginPath(); ctx.arc(sx, sy, Math.min(S.acc, R() * 2) * v.ppm, 0, 7); ctx.fill();
-    }
-    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(sx, sy, reach() * v.ppm, 0, 7); ctx.stroke();
-    drawGuardian(sx, sy, t);
-  } else {
-    ctx.fillStyle = '#1f4d2c'; ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText('Menunggu sinyal GPS…', W / 2, H / 2 + 60);
-  }
+  const sp = spawn(), act = activeMission();
+  const nearSt = save.bags <= 1 ? (save.stations || []).filter(st => !stationUsed(st)).sort((a, b) => Math.hypot(a.x - S.P.x, a.y - S.P.y) - Math.hypot(b.x - S.P.x, b.y - S.P.y))[0] : null;
+  drawMap(ctx, W, H, t, {
+    R: R(), P: S.P, hasFix: S.hasFix, mode: S.mode, acc: S.acc, heading: S.hasCompass ? S.yaw : S.heading, walking: S.walking, walkPhase: S.walkPhase,
+    reach: reach(), stations: save.stations, stationUsed,
+    missions: sp ? sp.missions.map(m => ({ ref: m, c: challengeById(m.id), done: !!save.done[m.id], revealed: isRevealed(m) })) : [],
+    items: S.items.filter(i => !i.taken).map(i => ({ ref: i, revealed: isRevealed(i) })),
+    guide: act && isRevealed(act) ? act : null, guideSt: nearSt || null, thumb: thumbImg,
+  });
 }
-
-function drawGuardian(x, y, t) {
-  const bob = S.walking ? Math.abs(Math.sin(S.walkPhase)) * 3 : Math.sin(t / 500) * 1;
-  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + 16, 14, 5, 0, 0, 7); ctx.fill();
-  // arah hadap
-  ctx.save(); ctx.translate(x, y + 16); ctx.rotate(S.heading);
-  ctx.fillStyle = 'rgba(31,107,58,.6)'; ctx.beginPath(); ctx.moveTo(0, -28); ctx.lineTo(-8, -18); ctx.lineTo(8, -18); ctx.fill();
-  ctx.restore();
-  y -= bob;
-  ctx.fillStyle = '#2f9e52'; ctx.beginPath(); ctx.roundRect(x - 11, y - 6, 22, 22, 8); ctx.fill();
-  ctx.fillStyle = '#f2c14e'; ctx.fillRect(x - 11, y + 6, 22, 3);
-  ctx.fillStyle = '#f1c9a0'; ctx.beginPath(); ctx.arc(x, y - 14, 10, 0, 7); ctx.fill();
-  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(x - 4, y - 14, 1.8, 0, 7); ctx.arc(x + 4, y - 14, 1.8, 0, 7); ctx.fill();
-  ctx.fillStyle = '#1f6b3a'; ctx.beginPath(); ctx.moveTo(x - 13, y - 19); ctx.lineTo(x + 13, y - 19); ctx.lineTo(x, y - 36); ctx.fill();
-  ctx.fillStyle = '#8be08b'; ctx.beginPath(); ctx.ellipse(x + 5, y - 33, 6, 2.5, -0.5, 0, 7); ctx.fill();
+// Legenda peta + daftar submisi bab ini (termasuk yang belum terbuka)
+function updateMapLegend() {
+  const lv = level(), fin = save.level >= LEVELS.length;
+  let html = '';
+  if (!fin) html = lv.challenges.map((c, i) => {
+    const st = missionState(save.level, c, i), [, txt] = STATE_TXT[st], show = st === 'done' || st === 'near' || st === 'hidden';
+    return `<div class="mm ${st === 'lock' ? 'lock' : st === 'wait' ? 'wait' : ''}"><img src="${THUMB(c.id)}" alt=""><span><b>${show ? c.name : 'Submisi ' + (i + 1)}</b><small>${txt}</small></span></div>`;
+  }).join('');
+  const nxt = LEVELS[save.level + 1];
+  if (nxt) html += `<div class="mm lock"><img src="${THUMB(JURNAL[save.level + 1].gambar)}" alt=""><span><b>Bab ${nxt.id}: ${nxt.nameId}</b><small>${ic('lock', 'xs')} Level ${PG.CHAPTER_GATE[save.level + 1]}</small></span></div>`;
+  if ($('mapMissions')._h !== html) { $('mapMissions').innerHTML = html; $('mapMissions')._h = html; }
 }
 
 // ---------- Ketuk peta ----------
@@ -864,7 +1006,7 @@ canvas.addEventListener('pointerdown', (e) => {
     for (const m of sp.missions) {
       const s = toScreen(v, m);
       if (Math.hypot(s.sx - e.clientX, s.sy - e.clientY) < 34 && (save.done[m.id] || isRevealed(m))) {
-        if (save.done[m.id]) { toast('Misi ini sudah selesai ✅'); return; }
+        if (save.done[m.id]) { toast('Misi ini sudah selesai.'); return; }
         const d = Math.hypot(m.x - S.P.x, m.y - S.P.y);
         if (d <= reach()) { if (S.tooFast) { toast('Berhenti dulu, baru buka misi.'); return; } openEncounter(m); return; }
         toast(`Masih ${Math.round(d)} m lagi. ${S.mode === 'gps' ? 'Berjalanlah pelan ke sana.' : 'Guardian berjalan ke sana…'}`);
@@ -977,10 +1119,18 @@ function setView(v) {
   $('cam').classList.toggle('hidden', !(v === 'ar' && S.camOn));
   $('gl3d').classList.toggle('hidden', v !== 'ar');
   $('radar').classList.toggle('hidden', v !== 'ar');
-  $('compassInfo').classList.toggle('hidden', v !== 'ar');
+  $('compassWrap').classList.toggle('hidden', v !== 'ar');
+  $('bagChip').classList.toggle('hidden', v !== 'ar');
+  $('mapLegend').classList.toggle('hidden', v !== 'map');
+  $('owl').classList.toggle('hidden', v === 'map');
+  $('owlBubble').classList.toggle('hidden', v === 'map' || $('owlBubble').classList.contains('hidden'));
+  document.body.classList.toggle('mapview', v === 'map');
   $('btnMaju').classList.toggle('hidden', !(v === 'ar' && S.mode === 'demo'));
-  $('btnView').textContent = v === 'ar' ? '🗺️' : '📷';
-  if (S.mode === 'demo') $('gpsInfo').textContent = v === 'ar' ? '🏫 Mode Kelas: putar badan, tahan tombol Maju' : '🏫 Mode Kelas: ketuk peta untuk berjalan';
+  $('btnView').innerHTML = v === 'ar' ? `${ic('map')}<span>Peta</span>` : `${ic('camera')}<span>Kamera</span>`;
+  $('btnView').classList.toggle('on', v === 'map');
+  hideAct();
+  if (v === 'map') updateMapLegend();
+  if (S.mode === 'demo') setGps('Kelas', 3, v === 'ar' ? 'Mode Kelas: putar badan, lalu tahan tombol Maju untuk berjalan.' : 'Mode Kelas: ketuk peta untuk berjalan.');
 }
 $('btnView').onclick = () => setView(S.view === 'ar' ? 'map' : 'ar');
 $('radar').addEventListener('pointerdown', () => setView('map'));
@@ -1027,17 +1177,17 @@ function collectItem(it, auto = false) {
   if (save.bags <= 0) {
     if (!auto || performance.now() - S.bagWarn > 10000) {
       S.bagWarn = performance.now();
-      toast('🛍️ Kantongmu habis! Isi lagi di 🌿 Pos Hijau.', 3500);
+      toast('Kantongmu habis! Isi lagi di Pos Hijau.', 3500);
       $('bagChip').classList.remove('empty'); void $('bagChip').offsetWidth; $('bagChip').classList.add('empty');
     }
     return;
   }
-  it.taken = true; save.items++; save.bags--; persist(); updateHUD();
+  it.taken = true; save.items++; save.bags--; save.itemsBy[it.k] = (save.itemsBy[it.k] || 0) + 1; persist(); updateHUD();
   const hit = S.objs.find(o => o.ref === it), sx = hit ? hit.x : W / 2, sy = hit ? hit.y : H / 2, t0 = performance.now();
-  gainXP(PG.XP.pickup, { x: sx, y: sy - 30 }, '♻️');
+  gainXP(PG.XP.pickup, { x: sx, y: sy - 30 });
   for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; S.sparks.push({ x: sx, y: sy, vx: Math.cos(a), vy: Math.sin(a), t0, ch: k % 2 ? '✨' : '⭐' }); }
   if (navigator.vibrate) navigator.vibrate(40);
-  toast(`♻️ ${ITEMS[it.k].name} dipungut! (sisa ${save.bags} kantong)`);
+  toast(`${ITEMS[it.k].name} dipungut! Sisa ${save.bags} kantong.`);
 }
 
 function drawAR(t) {
@@ -1136,8 +1286,8 @@ function drawAR(t) {
     emoji(p.ch, p.x + p.vx * k * 80, p.y + p.vy * k * 80 - k * 40, 22);
   }
   ctx.globalAlpha = 1;
-  const info = !S.hasCompass ? 'Geser layar untuk menoleh' : (S.absCompass ? '🧭 Kompas aktif' : '🧭 Kompas aktif (tanpa utara)');
-  $('compassInfo').textContent = S.camOn ? info : `📷 Kamera mati · ${info}`;
+  drawCompass(t);
+  updateAct();
 }
 const easeOutBack = (x) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
 const objKey = (r) => r.id || r.uid || `s${r.x.toFixed(2)},${r.y.toFixed(2)}`;
@@ -1154,8 +1304,8 @@ function updateReveal(t) {
       S.revealed[key] = t;
       if (o.id) {
         const c = challengeById(o.id);
-        if (!save.seen[o.id]) { save.seen[o.id] = 1; gainXP(PG.XP.discover, { x: W / 2, y: H * 0.35 }, '👀'); }
-        updateNearby();
+        if (!save.seen[o.id]) { save.seen[o.id] = 1; gainXP(PG.XP.discover, { x: W / 2, y: H * 0.35 }); }
+        updateNearby(); showFound(c.name);
         owlSay(`Uhu! Lihat, ada ${c.name} di dekatmu! Arahkan kamera ke sekeliling untuk menemukannya.`, 7000);
         if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
       }
@@ -1180,17 +1330,28 @@ const OWL_TIPS = [
 
 // ---------- Uhu & suara ----------
 let owlT = 0;
+// Uhu: potret kecil di pojok, dialog bisa dibuka/ditutup. Pesan baru membuka dialog sebentar lalu menutup sendiri.
 function owlSay(text, ms = 6000, voice = true) {
   $('owlText').textContent = text;
-  $('owlBubble').classList.remove('hidden');
-  $('owl').classList.remove('talk'); void $('owl').offsetWidth; $('owl').classList.add('talk');
-  clearTimeout(owlT); owlT = setTimeout(() => $('owlBubble').classList.add('hidden'), ms);
   S.owlLast = text;
+  if (S.view !== 'map' && !S.act) openOwl(ms); else $('owlDot').classList.remove('hidden');
+  $('owl').classList.remove('talk'); void $('owl').offsetWidth; $('owl').classList.add('talk');
   if (owlStage && owlStage.model) owlStage.model.userData.talk = performance.now() / 1000 + Math.min(6, 1 + text.length / 18);
   if (voice && !S.modal) speak(text);
 }
-$('owl3d').addEventListener('click', () => owlSay(S.owlLast || 'Halo, aku Uhu! Ayo jelajahi sekitarmu dan temukan misi kebaikan.', 6000));
-$('owlSvg').addEventListener('click', () => owlSay(S.owlLast || 'Halo, aku Uhu! Ayo jelajahi sekitarmu dan temukan misi kebaikan.', 6000));
+function openOwl(ms = 0) {
+  S.owlManual = !ms;
+  $('owlBubble').classList.remove('hidden'); $('owlDot').classList.add('hidden');
+  clearTimeout(owlT); if (ms) owlT = setTimeout(closeOwl, ms);
+}
+function closeOwl() { clearTimeout(owlT); $('owlBubble').classList.add('hidden'); }
+$('owlPortrait').addEventListener('click', () => {
+  if (!$('owlBubble').classList.contains('hidden')) { closeOwl(); return; }
+  if (!S.owlLast) $('owlText').textContent = S.owlLast = 'Halo, aku Uhu! Ayo jelajahi sekitarmu dan temukan misi kebaikan.';
+  openOwl(); // dibuka manual: tetap terbuka sampai ditutup
+});
+$('owlClose').onclick = closeOwl;
+$('owlReplay').onclick = () => { if (S.owlLast) speak(S.owlLast, true); if (owlStage && owlStage.model) owlStage.model.userData.talk = performance.now() / 1000 + 4; };
 let voiceId = null;
 function pickVoice() {
   const vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
@@ -1205,11 +1366,11 @@ function speak(text, force = false) {
   speechSynthesis.speak(u);
 }
 function stopSpeak() { if (window.speechSynthesis) speechSynthesis.cancel(); }
-function updateVoiceBtn() { $('btnVoice').textContent = save.voice ? '🔊' : '🔇'; $('btnVoice').title = save.voice ? 'Suara nyala' : 'Suara mati'; }
+function updateVoiceBtn() { $('btnVoice').innerHTML = ic(save.voice ? 'volume-2' : 'volume-x'); $('btnVoice').title = save.voice ? 'Suara nyala' : 'Suara mati'; }
 $('btnVoice').onclick = () => {
   save.voice = !save.voice; persist(); updateVoiceBtn();
   if (!save.voice) stopSpeak(); else speak('Suara dinyalakan.');
-  toast(save.voice ? '🔊 Suara penjelasan dinyalakan' : '🔇 Suara penjelasan dimatikan');
+  toast(save.voice ? 'Suara penjelasan dinyalakan' : 'Suara penjelasan dimatikan');
 };
 updateVoiceBtn();
 
@@ -1241,14 +1402,8 @@ function drawAR3D(t) {
     const d = Math.hypot(o.ref.x - S.P.x, o.ref.y - S.P.y);
     const near = d <= (isM ? reach() : isS ? reach() + 2 : reach() * 1.6);
     if (o.pop > 0.9) {
-      const label = isS ? (stationUsed(o.ref) ? 'Pos Hijau · mengisi ulang' : near ? 'Pos Hijau · ketuk!' : `Pos Hijau · ${Math.round(d)} m`)
-        : near ? (isM ? 'Ketuk aku!' : 'Ketuk untuk pungut') : (isM ? `${challengeById(o.ref.id).name} · ${Math.round(d)} m` : `${Math.round(d)} m`);
-      ctx.font = `bold ${isM ? 14 : 12}px system-ui`;
-      const tw = ctx.measureText(label).width + 16, ly = Math.min(H - 150, o.base + 8);
-      const lx = Math.max(tw / 2 + 6, Math.min(W - tw / 2 - 6, o.x));
-      ctx.fillStyle = near ? 'rgba(255,215,0,.95)' : 'rgba(0,0,0,.55)';
-      ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly, tw, 22, 11); ctx.fill();
-      ctx.fillStyle = near ? '#3a2a00' : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, lx, ly + 11);
+      const name = isS ? (stationUsed(o.ref) ? 'Pos Hijau · isi ulang' : 'Pos Hijau') : isM ? challengeById(o.ref.id).name : ITEMS[o.ref.k].name;
+      drawTarget(o, name, d, near, isM, t);
     }
     S.objs.push({ x: o.x, y: o.y, r: o.r, type: o.kind, ref: o.ref });
   }
@@ -1256,11 +1411,109 @@ function drawAR3D(t) {
   for (const p of S.sparks) {
     const k = (t - p.t0) / 900;
     ctx.globalAlpha = 1 - k;
-    emoji(p.ch, p.x + p.vx * k * 80, p.y + p.vy * k * 80 - k * 40, 22);
+    ctx.fillStyle = p.ch === '✨' ? '#e3c789' : '#f3ead6';
+    ctx.beginPath(); ctx.arc(p.x + p.vx * k * 80, p.y + p.vy * k * 80 - k * 40, 5 * (1 - k) + 2, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  const info = !S.hasCompass ? 'Geser layar untuk menoleh' : (S.absCompass ? '🧭 Kompas aktif' : '🧭 Kompas aktif (tanpa utara)');
-  $('compassInfo').textContent = S.camOn ? info : `📷 Kamera mati · ${info}`;
+  drawCompass(t);
+  updateAct();
+}
+// Bingkai target emas di sekitar objek: sudut-sudut yang berputar pelan, nama, dan jarak
+function drawTarget(o, name, d, near, isM, t) {
+  const r = Math.max(30, Math.min(110, o.r * (isM ? 1.15 : 0.95)));
+  const col = near ? '#e3c789' : isM ? 'rgba(243,234,214,.9)' : 'rgba(243,234,214,.6)';
+  ctx.save(); ctx.translate(o.x, o.y);
+  if (isM || near) {
+    ctx.rotate(t / 2600);
+    const k = r * (1 + Math.sin(t / 380) * 0.04), L = r * 0.32;
+    ctx.strokeStyle = col; ctx.lineWidth = near ? 3 : 2; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath(); ctx.moveTo(-k, -k + L); ctx.lineTo(-k, -k); ctx.lineTo(-k + L, -k); ctx.stroke();
+    }
+    if (near) { ctx.globalAlpha = 0.35 + Math.sin(t / 250) * 0.15; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, k * 1.12, 0, 7); ctx.stroke(); }
+  } else {
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]); ctx.beginPath(); ctx.arc(0, 0, r * 0.8, 0, 7); ctx.stroke();
+  }
+  ctx.restore();
+  // papan nama
+  const top = near ? (isM ? 'Bisa dibantu' : 'Dalam jangkauan') : `${Math.round(d)} m`;
+  ctx.font = '600 13px Lexend, system-ui'; const w1 = ctx.measureText(name).width;
+  ctx.font = '500 11px Lexend, system-ui'; const w2 = ctx.measureText(top).width;
+  const w = Math.max(w1, w2) + 22, h = 38;
+  const lx = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, o.x)), ly = Math.min(H - 200, o.y + r + 10);
+  ctx.fillStyle = 'rgba(13,24,18,.7)'; ctx.strokeStyle = near ? 'rgba(227,199,137,.9)' : 'rgba(243,234,214,.18)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(lx - w / 2, ly, w, h, 10); ctx.fill(); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f3ead6'; ctx.font = '600 13px Lexend, system-ui'; ctx.fillText(name, lx, ly + 13);
+  ctx.fillStyle = near ? '#e3c789' : 'rgba(243,234,214,.7)'; ctx.font = '500 11px Lexend, system-ui'; ctx.fillText(top, lx, ly + 28);
+}
+// Pita kompas: arah HP di tengah, penanda hanya untuk benda yang sudah terlihat
+const cctx = $('compass').getContext('2d');
+const DIRS = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];
+function drawCompass(t) {
+  const c = $('compass'), dpr = Math.min(window.devicePixelRatio || 1, 2), w = c.clientWidth || 300, h = 34;
+  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = h * dpr; }
+  cctx.setTransform(dpr, 0, 0, dpr, 0, 0); cctx.clearRect(0, 0, w, h);
+  const span = Math.PI * 0.9, ppr = w / span, deg = 180 / Math.PI;
+  const xOf = (a) => w / 2 + wrap(a - S.yaw) * ppr;
+  cctx.textAlign = 'center'; cctx.textBaseline = 'middle';
+  for (let k = 0; k < 360; k += 15) {
+    const x = xOf(k / deg); if (x < -10 || x > w + 10) continue;
+    const major = k % 45 === 0;
+    cctx.strokeStyle = 'rgba(243,234,214,' + (major ? .55 : .25) + ')'; cctx.lineWidth = 1;
+    cctx.beginPath(); cctx.moveTo(x, h - (major ? 9 : 6)); cctx.lineTo(x, h - 2); cctx.stroke();
+    if (major) { const lab = DIRS[k / 45]; cctx.fillStyle = lab === 'U' ? '#e3c789' : 'rgba(243,234,214,.85)'; cctx.font = (lab.length === 1 ? '600 12px' : '500 10px') + ' Lexend, system-ui'; cctx.fillText(lab, x, 13); }
+  }
+  const marks = [];
+  const sp = spawn();
+  if (sp && S.hasFix) for (const m of sp.missions) if (!save.done[m.id] && isRevealed(m)) marks.push([m, '#e3c789', 6]);
+  if (S.hasFix) for (const st of save.stations || []) if (Math.hypot(st.x - S.P.x, st.y - S.P.y) < R() * 2) marks.push([st, stationUsed(st) ? '#8d86a0' : '#5fb3a8', 4.5]);
+  for (const [o, col, r] of marks) {
+    let x = xOf(Math.atan2(o.x - S.P.x, o.y - S.P.y)); x = Math.max(r + 2, Math.min(w - r - 2, x));
+    cctx.fillStyle = col; cctx.beginPath(); cctx.moveTo(x, h - 13 - r); cctx.lineTo(x + r, h - 13); cctx.lineTo(x, h - 13 + r); cctx.lineTo(x - r, h - 13); cctx.closePath(); cctx.fill();
+  }
+  // penunjuk tengah
+  cctx.fillStyle = '#e3c789'; cctx.beginPath(); cctx.moveTo(w / 2 - 5, 0); cctx.lineTo(w / 2 + 5, 0); cctx.lineTo(w / 2, 6); cctx.closePath(); cctx.fill();
+  const cap = !S.hasCompass ? 'Geser layar untuk menoleh' : !S.absCompass ? 'Kompas tanpa arah utara' : '';
+  const capTxt = (S.camOn ? '' : 'Kamera mati · ') + cap;
+  if ($('compassCap')._t !== capTxt) { $('compassCap')._t = capTxt; $('compassCap').textContent = capTxt; $('compassCap').style.background = capTxt ? 'rgba(13,24,18,.55)' : 'none'; }
+}
+// Tombol aksi kontekstual: muncul hanya saat siswa cukup dekat dengan misi, Pos Hijau, atau sampah
+function nearestAction() {
+  if (!S.hasFix || S.out || S.modal || S.view !== 'ar') return null;
+  const sp = spawn(); let best = null;
+  const consider = (type, ref, d, lim, pri) => { if (d <= lim && (!best || pri < best.pri || (pri === best.pri && d < best.d))) best = { type, ref, d, pri }; };
+  if (sp) for (const m of sp.missions) if (!save.done[m.id] && isRevealed(m)) consider('mission', m, Math.hypot(m.x - S.P.x, m.y - S.P.y), reach(), 0);
+  for (const st of save.stations || []) consider('station', st, Math.hypot(st.x - S.P.x, st.y - S.P.y), reach() + 2, 1);
+  for (const it of S.items) if (!it.taken && isRevealed(it)) consider('item', it, Math.hypot(it.x - S.P.x, it.y - S.P.y), reach() * 1.6, 2);
+  return best;
+}
+function updateAct() {
+  const a = nearestAction(), btn = $('actBtn');
+  const key = a ? a.type + objKey(a.ref) + (a.type === 'station' && stationUsed(a.ref) ? 'u' : '') : '';
+  if (key === S._actKey) return;
+  S._actKey = key; S.act = a;
+  if (!a) { btn.classList.add('hidden'); $('btnMaju').classList.toggle('hidden', !(S.view === 'ar' && S.mode === 'demo')); return; }
+  const [icn, txt] = a.type === 'mission' ? ['hand-heart', `Bantu ${challengeById(a.ref.id).name}`]
+    : a.type === 'station' ? ['leaf', stationUsed(a.ref) ? 'Pos Hijau (isi ulang)' : 'Putar Pos Hijau'] : ['recycle', `Pungut ${ITEMS[a.ref.k].name.toLowerCase()}`];
+  btn.innerHTML = `${ic(icn)}<span>${txt}</span>`;
+  btn.classList.remove('hidden'); void btn.offsetWidth;
+  if (!S.owlManual && !$('owlBubble').classList.contains('hidden')) { closeOwl(); $('owlDot').classList.remove('hidden'); } // jangan tutupi objek
+}
+function hideAct() { S._actKey = null; S.act = null; $('actBtn').classList.add('hidden'); }
+$('actBtn').onclick = () => {
+  const a = S.act; if (!a) return;
+  if (a.type === 'station') { openStation(a.ref); return; }
+  if (a.type === 'item') { collectItem(a.ref); hideAct(); return; }
+  if (S.mode === 'gps' && S.speed > 1.2) { toast('Berhenti dulu, baru buka misi.'); return; }
+  openEncounter(a.ref);
+};
+let foundT = 0;
+function showFound(name) {
+  const el = $('foundBanner'); $('foundName').textContent = name;
+  el.classList.add('hidden'); void el.offsetWidth; el.classList.remove('hidden');
+  clearTimeout(foundT); foundT = setTimeout(() => el.classList.add('hidden'), 2400);
 }
 
 // Perkiraan terang lingkungan dari gambar kamera (untuk pencahayaan objek 3D)
@@ -1296,14 +1549,14 @@ function mountPreview(id, onTap) {
 // Radar mini (atas = arah HP)
 const rctx = $('radar').getContext('2d');
 function drawRadar(t) {
-  const c = $('radar'), dpr = Math.min(window.devicePixelRatio || 1, 2), sz = 110;
+  const c = $('radar'), dpr = Math.min(window.devicePixelRatio || 1, 2), sz = 96;
   if (c.width !== sz * dpr) { c.width = c.height = sz * dpr; }
   rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   rctx.clearRect(0, 0, sz, sz);
   const cx = sz / 2, cy = sz / 2, rad = sz / 2 - 2;
   rctx.save();
   rctx.beginPath(); rctx.arc(cx, cy, rad, 0, 7); rctx.clip();
-  rctx.fillStyle = 'rgba(30,70,40,.78)'; rctx.fillRect(0, 0, sz, sz);
+  rctx.fillStyle = 'rgba(13,24,18,.66)'; rctx.fillRect(0, 0, sz, sz);
   const sc = (rad - 6) / (R() * 1.3);
   const toR = (p) => {
     const dx = p.x - S.P.x, dy = p.y - S.P.y;
@@ -1312,28 +1565,28 @@ function drawRadar(t) {
   };
   // area bermain
   const a = toR({ x: 0, y: 0 });
-  rctx.fillStyle = 'rgba(255,255,200,.12)'; rctx.beginPath(); rctx.arc(a.x, a.y, R() * sc, 0, 7); rctx.fill();
-  rctx.setLineDash([5, 4]); rctx.strokeStyle = '#ffd54a'; rctx.lineWidth = 2;
+  rctx.fillStyle = 'rgba(243,234,214,.1)'; rctx.beginPath(); rctx.arc(a.x, a.y, R() * sc, 0, 7); rctx.fill();
+  rctx.setLineDash([5, 4]); rctx.strokeStyle = '#e3c789'; rctx.lineWidth = 2;
   rctx.beginPath(); rctx.arc(a.x, a.y, R() * sc, 0, 7); rctx.stroke(); rctx.setLineDash([]);
   // sudut pandang kamera
   rctx.fillStyle = 'rgba(255,255,255,.15)'; rctx.beginPath(); rctx.moveTo(cx, cy);
   rctx.arc(cx, cy, rad, -Math.PI / 2 - HFOV / 2, -Math.PI / 2 + HFOV / 2); rctx.fill();
   const sp = spawn();
   if (sp && S.hasFix) {
-    for (const st of save.stations || []) { const q = toR(st); rctx.fillStyle = stationUsed(st) ? '#b7a8e8' : '#3fe0c5'; rctx.fillRect(q.x - 4, q.y - 4, 8, 8); rctx.strokeStyle = '#fff'; rctx.lineWidth = 1.5; rctx.strokeRect(q.x - 4, q.y - 4, 8, 8); }
-    for (const it of S.items) if (!it.taken && isRevealed(it)) { const q = toR(it); rctx.fillStyle = '#9fe6ff'; rctx.beginPath(); rctx.arc(q.x, q.y, 3, 0, 7); rctx.fill(); }
+    for (const st of save.stations || []) { const q = toR(st); rctx.fillStyle = stationUsed(st) ? '#8d86a0' : '#5fb3a8'; rctx.fillRect(q.x - 4, q.y - 4, 8, 8); rctx.strokeStyle = '#fff'; rctx.lineWidth = 1.5; rctx.strokeRect(q.x - 4, q.y - 4, 8, 8); }
+    for (const it of S.items) if (!it.taken && isRevealed(it)) { const q = toR(it); rctx.fillStyle = '#a9e0b3'; rctx.beginPath(); rctx.arc(q.x, q.y, 3, 0, 7); rctx.fill(); }
     for (const m of sp.missions) {
       if (!save.done[m.id] && !isRevealed(m)) continue;
       const q = toR(m), done = save.done[m.id];
-      rctx.fillStyle = done ? '#7bd88f' : '#e53935'; rctx.beginPath(); rctx.arc(q.x, q.y, done ? 4 : 6 + Math.sin(t / 300), 0, 7); rctx.fill();
-      if (!done) { rctx.fillStyle = '#fff'; rctx.font = 'bold 9px system-ui'; rctx.textAlign = 'center'; rctx.textBaseline = 'middle'; rctx.fillText('!', q.x, q.y + 0.5); }
+      rctx.fillStyle = done ? '#5d9a68' : '#e3c789'; rctx.beginPath(); rctx.arc(q.x, q.y, done ? 4 : 6 + Math.sin(t / 300), 0, 7); rctx.fill();
+      if (!done) { rctx.fillStyle = '#0f1d15'; rctx.font = 'bold 9px system-ui'; rctx.textAlign = 'center'; rctx.textBaseline = 'middle'; rctx.fillText('!', q.x, q.y + 0.5); }
     }
   }
   rctx.restore();
   // pemain
   rctx.fillStyle = '#fff'; rctx.beginPath(); rctx.moveTo(cx, cy - 9); rctx.lineTo(cx - 6, cy + 6); rctx.lineTo(cx + 6, cy + 6); rctx.fill();
-  rctx.strokeStyle = 'rgba(255,255,255,.8)'; rctx.lineWidth = 2; rctx.beginPath(); rctx.arc(cx, cy, rad, 0, 7); rctx.stroke();
-  rctx.fillStyle = '#fff'; rctx.font = 'bold 10px system-ui'; rctx.textAlign = 'center'; rctx.fillText('peta', cx, sz - 9);
+  rctx.strokeStyle = 'rgba(201,164,92,.9)'; rctx.lineWidth = 2; rctx.beginPath(); rctx.arc(cx, cy, rad, 0, 7); rctx.stroke();
+  rctx.fillStyle = 'rgba(243,234,214,.8)'; rctx.font = '500 9px Lexend, system-ui'; rctx.textAlign = 'center'; rctx.fillText('PETA', cx, sz - 9);
 }
 
 requestAnimationFrame(loop);

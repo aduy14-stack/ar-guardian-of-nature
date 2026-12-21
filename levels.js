@@ -3,7 +3,7 @@ export const LEVELS = [
 {
   id:1, name:'Save the Animals', nameId:'Selamatkan Hewan', icon:'🐾', focus:'Akhlak terhadap hewan', place:'Halaman rumah & desa', tp:'TP-2',
   badge:{icon:'🐾', name:'Sahabat Hewan'},
-  mentor:'Assalamu’alaikum, Penjaga Alam! Beberapa hewan di sekitar desa membutuhkan perhatian. Setiap makhluk berhak diperlakukan dengan baik. Cari tanda ❗, dekati, lalu pilih tindakan yang penuh kasih dan aman.',
+  mentor:'Assalamu’alaikum, Penjaga Alam! Beberapa hewan di sekitar desa membutuhkan perhatian. Setiap makhluk berhak diperlakukan dengan baik. Cari penanda emas, dekati, lalu pilih tindakan yang penuh kasih dan aman.',
   safety:'Hewan liar atau terluka jangan ditangani sendirian. Panggil orang dewasa dan cuci tangan setelahnya.',
   action:'Bersama orang tua, sediakan wadah air bersih untuk hewan di sekitar rumah dan gantilah airnya setiap hari.',
   challenges:[

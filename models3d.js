@@ -496,9 +496,9 @@ export function grassPatch(r = 0.55) {
 }
 export function exclaim() { // tanda "!" 3D
   const g = new THREE.Group();
-  g.add(sphere(0.14, 0xe53935, 0, 0, 0, 1, 1, 1, 18, { r: 0.35, e: 0x550000 }));
-  g.add(capsule(0.025, 0.08, 0xffffff, 0, 0.03, 0.125, { e: 0xffffff, ei: 0.4 }));
-  g.add(sphere(0.026, 0xffffff, 0, -0.07, 0.13, 1, 1, 1, 8, { e: 0xffffff, ei: 0.4 }));
+  g.add(sphere(0.14, 0xd8b56a, 0, 0, 0, 1, 1, 1, 18, { r: 0.3, e: 0x5a4114 }));
+  g.add(capsule(0.025, 0.08, 0x13231a, 0, 0.03, 0.125));
+  g.add(sphere(0.026, 0x13231a, 0, -0.07, 0.13, 1, 1, 1, 8));
   return g;
 }
 
