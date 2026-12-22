@@ -151,7 +151,7 @@ button { font-family:inherit; }
 @keyframes xpUp { 0% { opacity:0; transform:translate(-50%,-30%) scale(.6) } 15% { opacity:1; transform:translate(-50%,-60%) scale(1.15) } 100% { opacity:0; transform:translate(-50%,-260%) scale(1) } }
 
 /* Toast */
-#toast { border-radius:24px; font-weight:800; background:rgba(23,50,58,.92); bottom:110px; box-shadow:0 6px 18px rgba(0,0,0,.3); }
+#toast { position:fixed; left:50%; transform:translateX(-50%); width:max-content; max-width:90%; z-index:46; padding:10px 16px; text-align:center; font-size:15px; color:#fff; pointer-events:none; border-radius:24px; font-weight:800; background:rgba(23,50,58,.92); bottom:110px; box-shadow:0 6px 18px rgba(0,0,0,.3); }
 
 /* Panel & kartu */
 #screen { background:rgba(10,25,30,.45); align-items:flex-end; backdrop-filter:blur(2px); }

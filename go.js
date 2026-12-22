@@ -7,6 +7,7 @@ import * as PG from './progres.js';
 import { CHAR } from './characters.js';
 import { play } from './sfx.js';
 import { owlInner, owlSVG } from './owl2d.js';
+import { initAwal, updateAwal, closeSheet } from './awal.js';
 
 // Lapisan 3D (three.js). Bila WebGL tidak ada, game kembali ke tampilan emoji 2D.
 let W3 = null, owlStage = null, prevStage = null, prevCanvas = null, mod3d = null;
@@ -56,6 +57,7 @@ const S = {
   items: [], nextItemAt: 0, walkMark: null, walkXpAcc: 0, bagWarn: 0,
 };
 const R = () => save.radius;
+let sapaT = 0; // balon sapaan Uhu di menu awal
 
 // ---------- Layar awal ----------
 const pledges = [...document.querySelectorAll('.pledge')];
@@ -65,6 +67,7 @@ function checkPledge() {
   $('startNote').textContent = ok ? 'Siap! Pilih cara bermain.' : 'Centang ketiga janji di atas untuk mulai.';
 }
 pledges.forEach(p => p.addEventListener('change', checkPledge));
+checkPledge(); // janji bisa sudah dicentang selagi modul 3D dimuat
 for (const b of document.querySelectorAll('#areaSeg button')) {
   if (+b.dataset.r === save.radius) { document.querySelectorAll('#areaSeg button').forEach(x => x.classList.remove('on')); b.classList.add('on'); }
   b.addEventListener('click', () => {
@@ -81,6 +84,7 @@ async function startGame(mode) {
   S.view = 'ar';
   requestOrientation();
   startCam(); // kamera menyala sejak awal (tidak ditunggu)
+  closeSheet(false); clearTimeout(sapaT); $('awalSapa').classList.add('hidden');
   $('start').classList.add('hidden');
   $('hud').classList.remove('hidden');
   resize();
@@ -687,7 +691,7 @@ function showMenu() {
     <div class="box aman">🛡️ Main bersama orang dewasa, berhenti sebelum melihat layar, tetap di dalam lingkaran kuning, jauhi jalan raya, kolam, dan tangga.</div>
     <p style="font-size:13px">📖 Kutipan ayat dan hadis sebaiknya diperiksa guru PAI sebelum dipakai di kelas.</p>
     <details style="font-size:12px;margin:6px 0"><summary>🎨 Kredit model 3D</summary>
-      <p>Bu Siti: dibuat dengan Meshy AI.<br>Tong sampah (GurJas Studios), drum (Jorge Camacho), kantong sampah (Benny Weimer), kaleng (Rahul Chaudhary): Poly Haven, lisensi CC0.<br>Dari Sketchfab, lisensi CC BY 4.0 (creativecommons.org/licenses/by/4.0), sudah dirampingkan dan diubah ukurannya: Pak Yohanes = "Casual Man -RIGGED-" oleh NABEEL619; kucing = "An Animated Cat" oleh Evil_Katz; burung = "Sparrow" oleh Chenchanchong; ayam = "Realistic Brown Chicken Hen" oleh 3Dima (Hdjusj); ikan = "Koi Fish" oleh SDPM Esare; bibit = "Redbud Tree Seedling" oleh ryannsoup; pohon = "Linden tree" oleh Georgeous; bunga = "Spring Lungwort flowering plants" oleh hkhalif; lahan = "Empty garden" oleh Vadim_Ti; papan = "Chalkboard menu stand" oleh sdonyxz; botol di sungai = "Plastic Water Bottle" oleh RoutineStudio; gelas = "Coffee Shop Cup" oleh David Zerba; daun = "Autumn Leaves" oleh Duznot; botol penyok = "Crushed Plastic Bottle" oleh viraj chavan.<br>Uhu: maskot 2D digambar ulang dengan gaya maskot Si Dagu (aplikasi SIDAGU milik pemilik proyek).<br>Bunyi hewan & emosi: dibuat sendiri dengan Web Audio (sintetis), tanpa rekaman pihak ketiga. Suara bicara: suara bawaan HP (speechSynthesis).<br>Model lain dibuat dengan kode.</p></details>
+      <p>Bu Siti: dibuat dengan Meshy AI.<br>Tong sampah (GurJas Studios), drum (Jorge Camacho), kantong sampah (Benny Weimer), kaleng (Rahul Chaudhary): Poly Haven, lisensi CC0.<br>Dari Sketchfab, lisensi CC BY 4.0 (creativecommons.org/licenses/by/4.0), sudah dirampingkan dan diubah ukurannya: Pak Yohanes = "Casual Man -RIGGED-" oleh NABEEL619; kucing = "An Animated Cat" oleh Evil_Katz; burung = "Sparrow" oleh Chenchanchong; ayam = "Realistic Brown Chicken Hen" oleh 3Dima (Hdjusj); ikan = "Koi Fish" oleh SDPM Esare; bibit = "Redbud Tree Seedling" oleh ryannsoup; pohon = "Linden tree" oleh Georgeous; bunga = "Spring Lungwort flowering plants" oleh hkhalif; lahan = "Empty garden" oleh Vadim_Ti; papan = "Chalkboard menu stand" oleh sdonyxz; botol di sungai = "Plastic Water Bottle" oleh RoutineStudio; gelas = "Coffee Shop Cup" oleh David Zerba; daun = "Autumn Leaves" oleh Duznot; botol penyok = "Crushed Plastic Bottle" oleh viraj chavan.<br>Uhu: maskot 2D digambar ulang dengan gaya maskot Si Dagu (aplikasi SIDAGU milik pemilik proyek).<br>Bunyi hewan & emosi: dibuat sendiri dengan Web Audio (sintetis), tanpa rekaman pihak ketiga. Suara bicara: suara bawaan HP (speechSynthesis).<br>Ilustrasi menu awal: dibuat dengan AI lewat ElevenLabs (elevenlabs.io).<br>Model lain dibuat dengan kode.</p></details>
     <button class="btn utama" id="m1">Lanjut main</button>
     <button class="btn kedua" id="m2">Pindahkan area bermain ke sini</button>
     <button class="btn kedua" id="m3">Ke layar awal</button>
@@ -720,6 +724,7 @@ function toStart() {
   stopGPS(); stopCam(); S.mode = null; S.target = null; S.maju = false;
   $('hud').classList.add('hidden'); $('outArea').classList.add('hidden'); $('tooFast').classList.add('hidden');
   $('start').classList.remove('hidden');
+  refreshAwal();
 }
 $('orb').onclick = showMainMenu;
 $('avatar').onclick = showProfile;
@@ -1251,12 +1256,24 @@ function react(id, kind) {
 const charLine = (id, key) => { const ch = CHAR[id]; return ch ? [ch[key], ch.voice] : null; };
 const charBox = (id, key) => { const ch = CHAR[id]; return ch ? `<div class="box charSay">🗨️ <b>${ch.name}:</b> ${ch[key]}</div>` : ''; };
 function stopSpeak() { if (window.speechSynthesis) speechSynthesis.cancel(); }
-function updateVoiceBtn() { $('btnVoice').textContent = save.voice ? '🔊' : '🔇'; $('btnVoice').title = save.voice ? 'Suara nyala' : 'Suara mati'; }
-$('btnVoice').onclick = () => {
+function updateVoiceBtn() { $('btnVoice').textContent = save.voice ? '🔊' : '🔇'; $('btnVoice').title = save.voice ? 'Suara nyala' : 'Suara mati'; refreshAwal(); }
+function toggleVoice() {
   save.voice = !save.voice; persist(); updateVoiceBtn();
   if (!save.voice) stopSpeak(); else speak('Suara dinyalakan.');
-  toast(save.voice ? '🔊 Suara penjelasan dinyalakan' : '🔇 Suara penjelasan dimatikan');
-};
+  if (S.mode) toast(save.voice ? '🔊 Suara penjelasan dinyalakan' : '🔇 Suara penjelasan dimatikan');
+}
+$('btnVoice').onclick = toggleVoice;
+
+// ---------- Menu awal (tampilan di awal.js) ----------
+function refreshAwal() {
+  const L = PG.levelInfo(save.xp);
+  updateAwal({ lv: L.lv, frac: L.frac, title: PG.levelTitle(L.lv), voice: save.voice });
+}
+function sapaAwal(t, suara = null, ucapkan = true) {
+  $('awalSapa').textContent = t; $('awalSapa').classList.remove('hidden'); if (ucapkan) speak([[t, suara]]); else stopSpeak();
+  clearTimeout(sapaT); sapaT = setTimeout(() => $('awalSapa').classList.add('hidden'), 5000);
+}
+initAwal({ sound: () => save.voice, greet: sapaAwal, profile: showProfile, badges: showBadges, toggleVoice });
 updateVoiceBtn();
 
 

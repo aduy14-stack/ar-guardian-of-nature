@@ -32,3 +32,9 @@ Model Sketchfab (CC BY 4.0) diubah: tekstur diperkecil ke 512 px (JPEG), Uhu dir
 - Uhu: SVG buatan sendiri (owl2d.js), gaya mengikuti maskot Si Dagu dari aplikasi SIDAGU milik pemilik proyek. 7 ekspresi: diam, menyapa, senang, berpikir, kaget, sedih, tidur.
 - Bunyi hewan dan emosi (sfx.js): disintesis dengan Web Audio API, tanpa file rekaman, jadi tidak ada lisensi pihak ketiga.
 - Suara bicara karakter: speechSynthesis bawaan perangkat (id-ID) dengan pitch/kecepatan berbeda per karakter (characters.js).
+
+## Huruf
+- Lilita One oleh Juan Montoreano, lisensi SIL OFL 1.1 (`fonts/OFL-LilitaOne.txt`). Dipakai di menu awal.
+
+## Ilustrasi menu awal
+- `gambar/menu_awal.webp`, `gambar/foto_penjaga.webp`: dibuat dengan AI lewat ElevenLabs (elevenlabs.io, model gpt-image-2.5-sunburst), paket gratis: tidak untuk tujuan komersial dan wajib mencantumkan elevenlabs.io.
