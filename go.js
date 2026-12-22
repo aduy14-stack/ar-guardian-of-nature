@@ -7,6 +7,7 @@ import * as PG from './progres.js';
 import { CHAR } from './characters.js';
 import { play } from './sfx.js';
 import { owlInner, owlSVG } from './owl2d.js';
+import { initAwal, updateAwal, closeSheet } from './awal.js';
 
 // Lapisan 3D (three.js). Bila WebGL tidak ada, game kembali ke tampilan emoji 2D.
 let W3 = null, owlStage = null, prevStage = null, prevCanvas = null, mod3d = null;
@@ -56,6 +57,7 @@ const S = {
   items: [], nextItemAt: 0, walkMark: null, walkXpAcc: 0, bagWarn: 0,
 };
 const R = () => save.radius;
+let sapaT = 0; // balon sapaan Uhu di menu awal
 
 // ---------- Layar awal ----------
 const pledges = [...document.querySelectorAll('.pledge')];
@@ -65,6 +67,7 @@ function checkPledge() {
   $('startNote').textContent = ok ? 'Siap! Pilih cara bermain.' : 'Centang ketiga janji di atas untuk mulai.';
 }
 pledges.forEach(p => p.addEventListener('change', checkPledge));
+checkPledge(); // janji bisa sudah dicentang selagi modul 3D dimuat
 for (const b of document.querySelectorAll('#areaSeg button')) {
   if (+b.dataset.r === save.radius) { document.querySelectorAll('#areaSeg button').forEach(x => x.classList.remove('on')); b.classList.add('on'); }
   b.addEventListener('click', () => {
@@ -81,6 +84,7 @@ async function startGame(mode) {
   S.view = 'ar';
   requestOrientation();
   startCam(); // kamera menyala sejak awal (tidak ditunggu)
+  closeSheet(false); clearTimeout(sapaT); $('awalSapa').classList.add('hidden');
   $('start').classList.add('hidden');
   $('hud').classList.remove('hidden');
   resize();
@@ -720,6 +724,7 @@ function toStart() {
   stopGPS(); stopCam(); S.mode = null; S.target = null; S.maju = false;
   $('hud').classList.add('hidden'); $('outArea').classList.add('hidden'); $('tooFast').classList.add('hidden');
   $('start').classList.remove('hidden');
+  refreshAwal();
 }
 $('orb').onclick = showMainMenu;
 $('avatar').onclick = showProfile;
@@ -1251,12 +1256,25 @@ function react(id, kind) {
 const charLine = (id, key) => { const ch = CHAR[id]; return ch ? [ch[key], ch.voice] : null; };
 const charBox = (id, key) => { const ch = CHAR[id]; return ch ? `<div class="box charSay">🗨️ <b>${ch.name}:</b> ${ch[key]}</div>` : ''; };
 function stopSpeak() { if (window.speechSynthesis) speechSynthesis.cancel(); }
-function updateVoiceBtn() { $('btnVoice').textContent = save.voice ? '🔊' : '🔇'; $('btnVoice').title = save.voice ? 'Suara nyala' : 'Suara mati'; }
-$('btnVoice').onclick = () => {
+function updateVoiceBtn() { $('btnVoice').textContent = save.voice ? '🔊' : '🔇'; $('btnVoice').title = save.voice ? 'Suara nyala' : 'Suara mati'; refreshAwal(); }
+function toggleVoice() {
   save.voice = !save.voice; persist(); updateVoiceBtn();
   if (!save.voice) stopSpeak(); else speak('Suara dinyalakan.');
-  toast(save.voice ? '🔊 Suara penjelasan dinyalakan' : '🔇 Suara penjelasan dimatikan');
-};
+  if (S.mode) toast(save.voice ? '🔊 Suara penjelasan dinyalakan' : '🔇 Suara penjelasan dimatikan');
+}
+$('btnVoice').onclick = toggleVoice;
+
+// ---------- Menu awal (tampilan di awal.js) ----------
+function refreshAwal() {
+  const L = PG.levelInfo(save.xp);
+  updateAwal({ lv: L.lv, frac: L.frac, title: PG.levelTitle(L.lv), voice: save.voice, avatar: document.querySelector('#avatar .kid').outerHTML });
+}
+function sapaAwal() {
+  const t = 'Halo, aku Uhu! Ketuk Mulai jelajah, lalu kita jaga alam bersama.';
+  $('awalSapa').textContent = t; $('awalSapa').classList.remove('hidden'); speak(t);
+  clearTimeout(sapaT); sapaT = setTimeout(() => $('awalSapa').classList.add('hidden'), 5000);
+}
+initAwal({ sound: () => save.voice, greet: sapaAwal, profile: showProfile, badges: showBadges, toggleVoice });
 updateVoiceBtn();
 
 

@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="awal.css">
 </head>
 <body>
 <video id="cam" playsinline muted autoplay class="hidden"></video>
@@ -86,37 +87,59 @@
 
 
 <div id="start" class="page">
-  <div class="card">
-    <div class="logo"><span class="logoLeaf">🌳</span><div><h1>AR Guardian of Nature</h1>
-      <div class="sub">Jelajah · Temukan misi kebaikan di sekitarmu</div></div></div>
-    <div class="howto">
-      <div><span>🚶</span><b>Jalan</b><small>Misi muncul setelah kamu menjelajah</small></div>
-      <div><span>⭐</span><b>Naik level</b><small>Kumpulkan XP untuk membuka bab baru</small></div>
-      <div><span>🌿</span><b>Pos Hijau</b><small>Isi kantong untuk memungut sampah</small></div>
+  <div class="awalLatar" aria-hidden="true"><div class="awalBintang"></div><div class="awalMatahari"></div><div class="awan a"></div><div class="awan b"></div><div id="awalTanah"></div></div>
+  <div id="awalLayar">
+    <button id="awalProfil" disabled aria-label="Profil penjaga">
+      <span id="awalFoto"></span>
+      <span><b id="awalLv">Level 1</b><span id="awalGelar">Penjaga Pemula</span><span class="awalXpBar"><i id="awalXp"></i></span></span>
+    </button>
+    <h1 aria-label="AR Guardian of Nature"><svg viewBox="0 0 380 158" aria-hidden="true"><g transform="rotate(-3 190 80)">
+      <g fill="#0c4a4a" stroke="#0c4a4a" stroke-width="19" transform="translate(0 6)"><text x="68" y="40" font-size="40">AR</text><text x="190" y="96" font-size="78">Guardian</text><text x="214" y="143" font-size="46">of Nature</text></g>
+      <g stroke="#0f6b5c" stroke-width="13"><text x="68" y="40" font-size="40" fill="#fff">AR</text><text x="190" y="96" font-size="78" fill="#fff">Guardian</text><text x="214" y="143" font-size="46" fill="#ffd23f">of Nature</text></g>
+      <g transform="translate(316 20)"><path d="M-14 16 Q-20 -18 26 -20 Q26 20 -14 16 Z" fill="#7be06f" stroke="#0c4a4a" stroke-width="5" stroke-linejoin="round"/><path d="M-18 22 Q-4 2 14 -9" stroke="#0c4a4a" stroke-width="4" fill="none" stroke-linecap="round"/></g>
+    </g></svg></h1>
+    <div id="awalTokoh"><div id="awalSapa" class="hidden" role="status"></div></div>
+    <div class="awalBawah">
+      <button id="btnMulai">Mulai jelajah</button>
+      <div class="awalMenu">
+        <button class="awalBulat" id="btnCara"><i><svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M3 7q7-3 12 1v18q-5-4-12-1zM29 7q-7-3-12 1v18q5-4 12-1z"/></svg></i>Cara main</button>
+        <button class="awalBulat" id="btnLencana" disabled><i><svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M8 2h6l3 8h-5zM24 2h-6l-3 8h5z" opacity=".55"/><path fill-rule="evenodd" d="M16 10a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 4l1.900 3.900 4.300.6-3.100 3 .7 4.200-3.800-2-3.800 2 .7-4.200-3.100-3 4.300-.6z"/></svg></i>Lencana</button>
+        <button class="awalBulat" id="btnSuara" disabled aria-pressed="true"><i><svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M3 12h5l8-7v22l-8-7H3z"/><path class="gema" d="M20 11q5 5 0 10M24 7q9 9 0 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path class="diam" d="M21 12l8 8M29 12l-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></i><span id="suaraTeks">Suara nyala</span></button>
+      </div>
     </div>
+  </div>
+
+  <div id="lembarMulai" class="awalLembar hidden" role="dialog" aria-modal="true" aria-labelledby="jdlMulai"><div class="awalKartu">
+    <h2 id="jdlMulai">Siap berangkat?</h2><button class="awalTutup" aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    <h3>Janji Penjaga Alam</h3>
     <div class="janji">
-      <b>Janji Penjaga Alam 🤝</b>
       <label><input type="checkbox" class="pledge"> Aku bermain bersama atau diawasi orang dewasa.</label>
       <label><input type="checkbox" class="pledge"> Aku berhenti berjalan sebelum melihat layar.</label>
       <label><input type="checkbox" class="pledge"> Aku tetap di dalam area sekolah/rumah, jauh dari jalan raya, kolam, dan tangga.</label>
     </div>
-
-    <div class="pilih">
-      <b>Luas area bermain</b>
-      <div class="seg" id="areaSeg">
+    <h3>Luas area bermain</h3>
+    <div class="seg" id="areaSeg">
         <button data-r="15">Rumah<br><small>15 m</small></button>
         <button data-r="30" class="on">Halaman<br><small>30 m</small></button>
         <button data-r="50">Lapangan<br><small>50 m</small></button>
       </div>
-    </div>
-
     <button id="btnGPS" class="btn utama" disabled>📍 Main dengan GPS (jalan sungguhan)</button>
     <button id="btnDemo" class="btn kedua" disabled>🏫 Mode Kelas (tanpa GPS)</button>
     <p class="note" id="startNote">Centang ketiga janji di atas untuk mulai.</p>
     <p class="note">Lokasimu hanya dipakai di HP ini dan tidak dikirim ke mana pun.</p>
-  </div>
+  </div></div>
+
+  <div id="lembarCara" class="awalLembar hidden" role="dialog" aria-modal="true" aria-labelledby="jdlCara"><div class="awalKartu">
+    <h2 id="jdlCara">Cara main</h2><button class="awalTutup" aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    <ul class="langkah">
+      <li><span>🚶</span><div><b>Jalan</b>Misi muncul setelah kamu menjelajah.</div></li>
+      <li><span>⭐</span><div><b>Naik level</b>Kumpulkan XP untuk membuka bab baru.</div></li>
+      <li><span>🌿</span><div><b>Pos Hijau</b>Isi kantong untuk memungut sampah.</div></li>
+    </ul>
+  </div></div>
 </div>
 
+<script type="module" src="awal.js"></script>
 <script type="module" src="go.js"></script>
 </body>
 </html>
