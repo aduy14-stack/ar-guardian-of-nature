@@ -43,7 +43,8 @@
 .aRing { fill:rgba(255,255,255,.22); stroke:#fff; stroke-width:3; transform-box:fill-box; transform-origin:center; animation:aRing 3s ease-out infinite; } .aRing.r2 { animation-delay:-1.5s; }
 @keyframes aRing { from { transform:scale(.45); opacity:1 } to { transform:scale(1.45); opacity:0 } }
 .aPin { animation:aPin 1.8s ease-in-out infinite; } @keyframes aPin { 50% { transform:translateY(-7px) } }
-.aArm { transform-origin:21px -76px; animation:aArm .7s ease-in-out infinite alternate; } @keyframes aArm { from { transform:rotate(-7deg) } to { transform:rotate(9deg) } }
+.aArm { transform-origin:21px -76px; animation:aArm .7s ease-in-out infinite alternate; } .aArm.k { transform-origin:-20px -76px; }
+@keyframes aArm { from { transform:rotate(-7deg) } to { transform:rotate(9deg) } }
 
 /* Tombol */
 .awalBawah { flex:none; width:min(100%,400px); display:flex; flex-direction:column; gap:12px; }

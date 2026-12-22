@@ -1,7 +1,7 @@
 // Menu awal: pemandangan peta (langit ikut jam di HP), tokoh, dan lembar "Siap berangkat?" / "Cara main".
 // Hanya tampilan. Janji, luas area, dan tombol mulai tetap diurus go.js.
 import { owlInner } from './owl2d.js';
-import { play } from './sfx.js';
+import { CHAR } from './characters.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -60,29 +60,59 @@ const kid = `<g class="aKid"><ellipse cx="0" cy="-1" rx="34" ry="8" fill="#14533
   <g transform="translate(0 -9)"><path d="M-46 -114 Q0 -100 46 -114 Q24 -146 0 -162 Q-24 -146 -46 -114 Z" fill="#1f7f43"/><path d="M-46 -114 Q0 -100 46 -114" stroke="#ffc928" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M0 -160 Q-18 -138 -24 -112 M0 -160 Q18 -138 24 -112 M0 -160 V-108" stroke="#fff" opacity=".2" stroke-width="2" fill="none"/>
   <path d="M0 -160 q3 -20 24 -18 q-3 20 -24 18 z" fill="#8be08b"/><path d="M1 -161 q10 -4 16 -12" stroke="#2f9e52" stroke-width="1.800" fill="none"/></g></g>`;
 
-const kitten = `<g id="aKucing" class="aTap" role="button" tabindex="0" aria-label="Kucing, ketuk untuk mendengar suaranya" transform="translate(95 246)">
-  <rect x="-32" y="-62" width="66" height="66" fill="transparent"/><g class="aIn"><ellipse cx="0" cy="0" rx="25" ry="6" fill="#14533a" opacity=".3"/>
-  <path d="M16 -8 q22 0 16 -22" stroke="#f0963c" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M-19 0 Q-21 -30 0 -32 Q21 -30 19 0 Z" fill="#f7a94e"/><path d="M-9 0 Q-9 -18 0 -20 Q9 -18 9 0 Z" fill="#fff1dc"/>
-  <path d="M-21 -40 L-19 -61 L-4 -52 Z M21 -40 L19 -61 L4 -52 Z" fill="#f7a94e"/><path d="M-17 -46 L-16 -55 L-9 -51 Z M17 -46 L16 -55 L9 -51 Z" fill="#f9b7a4"/><ellipse cx="0" cy="-38" rx="22" ry="17.500" fill="#f7a94e"/>
-  <path d="M0 -55 v8 M-7 -54 v6 M7 -54 v6" stroke="#dc7f28" stroke-width="3" stroke-linecap="round"/><circle cx="-9" cy="-39" r="3.600" fill="#27303a"/><circle cx="9" cy="-39" r="3.600" fill="#27303a"/><circle cx="-8" cy="-40.500" r="1.200" fill="#fff"/><circle cx="10" cy="-40.500" r="1.200" fill="#fff"/>
-  <path d="M-2.500 -34 h5 l-2.500 3 z" fill="#d9583f"/><path d="M-5 -29 q2.500 2.500 5 -1 q2.500 3.500 5 1" stroke="#8a4a24" stroke-width="1.600" fill="none" stroke-linecap="round"/><path d="M-15 -33 h-12 M-15 -30 l-11 3 M15 -33 h12 M15 -30 l11 3" stroke="#fff" stroke-width="1.300" stroke-linecap="round"/></g></g>`;
+// ---------- Tim penjaga (versi B): pemain, siswi, Dimas, Kevin, Bu Siti, Pak Yohanes ----------
+const face = (skin, { cheek = '#f09a86', mouth = 'open' } = {}) => `
+  <ellipse cx="-10" cy="-105" rx="3.700" ry="4.900" fill="#27303a"/><ellipse cx="10" cy="-105" rx="3.700" ry="4.900" fill="#27303a"/><circle cx="-8.600" cy="-107" r="1.500" fill="#fff"/><circle cx="11.400" cy="-107" r="1.500" fill="#fff"/>
+  ${mouth === 'open' ? '<path d="M-8 -96 q8 10 16 0 z" fill="#b5422f"/>' : '<path d="M-7 -96 q7 6 14 0" stroke="#8a3a2a" stroke-width="2.200" fill="none" stroke-linecap="round"/>'}
+  <circle cx="-18" cy="-97" r="4" fill="${cheek}" opacity=".6"/><circle cx="18" cy="-97" r="4" fill="${cheek}" opacity=".6"/>`;
+const shade = `<ellipse cx="0" cy="-1" rx="32" ry="7" fill="#14533a" opacity=".32"/>`;
+const shoes = (c) => `<path d="M-25 -3 q0 -10 12 -10 q9 0 9 10 z M25 -3 q0 -10 -12 -10 q-9 0 -9 10 z" fill="${c}"/>`;
+const arm = (d, c, hx, hy, skin) => `<path d="${d}" stroke="${c}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="${hx}" cy="${hy}" r="7.200" fill="${skin}"/>`;
+const shirt = (c) => `<path d="M-24 -76 Q-23 -86 -12 -86 H12 Q23 -86 24 -76 L25 -38 Q0 -32 -25 -38 Z" fill="${c}"/>`;
 
-const chick = `<g id="aAyam" class="aTap" role="button" tabindex="0" aria-label="Anak ayam, ketuk untuk mendengar suaranya" transform="translate(292 256)">
-  <rect x="-26" y="-50" width="52" height="54" fill="transparent"/><g class="aIn"><ellipse cx="0" cy="0" rx="19" ry="5" fill="#14533a" opacity=".3"/><path d="M-6 -8 v8 M6 -8 v8" stroke="#ef8a2b" stroke-width="3.500" stroke-linecap="round"/>
-  <path d="M0 -44 q-6 -9 1 -10 q0 4 4 3 q1 5 -5 7 z" fill="#f2b92f"/><path d="M-20 -22 Q-20 -45 0 -45 Q20 -45 20 -22 Q20 -5 0 -5 Q-20 -5 -20 -22 Z" fill="#ffd84d"/><path d="M-20 -24 q-9 6 -3 13 q8 -2 9 -10 z M20 -24 q9 6 3 13 q-8 -2 -9 -10 z" fill="#f2b92f"/>
-  <circle cx="-7" cy="-30" r="3" fill="#27303a"/><circle cx="7" cy="-30" r="3" fill="#27303a"/><path d="M-4.500 -26 h9 l-4.500 6 z" fill="#ef8a2b"/><circle cx="-12" cy="-24" r="2.800" fill="#f79b7b" opacity=".7"/><circle cx="12" cy="-24" r="2.800" fill="#f79b7b" opacity=".7"/></g></g>`;
+const siswi = `${shade}${shoes('#27303a')}<path d="M-22 -44 L-28 -9 Q0 -3 28 -9 L22 -44 Z" fill="#c9302c"/><path d="M-10 -40 L-13 -7 M10 -40 L13 -7" stroke="#a3211f" stroke-width="2"/>
+  ${shirt('#fff')}<path d="M-3 -62 h6 l2 16 l-5 5 l-5 -5 z" fill="#c9302c"/>${arm('M-21 -74 L-31 -56 L-17 -50', '#f4f7f8', -14, -50, '#e2ab7f')}
+  <circle cx="0" cy="-106" r="29.500" fill="#fff"/><path d="M-29 -102 Q-36 -74 -22 -67 Q0 -56 22 -67 Q36 -74 29 -102 Z" fill="#fff"/><path d="M-24 -74 Q0 -60 24 -74" stroke="#d5e4e6" stroke-width="2" fill="none"/>
+  <ellipse cx="0" cy="-104" rx="22.500" ry="21.500" fill="#e8b48a"/><path d="M-21 -112 Q0 -132 21 -112" stroke="#dfeaec" stroke-width="3" fill="none"/>${face('')}
+  <g class="aArmL">${arm('M20 -74 L36 -60', '#f4f7f8', 39, -57, '#e2ab7f')}<path d="M28 -60 h24 l-3.500 20 h-17 z" fill="#d9774a"/><rect x="26" y="-63" width="28" height="7" rx="3" fill="#e88c5e"/><path d="M40 -62 V-82" stroke="#3c9a4e" stroke-width="3"/><path d="M40 -72 q-17 1 -17 -14 q16 -2 17 14 z M40 -78 q0 -18 17 -18 q1 17 -17 18 z" fill="#6fd66b"/></g>`;
 
-const post = `<g transform="translate(330 176)"><ellipse cx="0" cy="0" rx="15" ry="4" fill="#14533a" opacity=".3"/><path d="M0 0 V-46" stroke="#fff" stroke-width="6" stroke-linecap="round"/><ellipse cx="0" cy="-2" rx="9" ry="3.500" fill="#fff"/>
-  <g class="aDisc"><circle cx="0" cy="-62" r="23" fill="#fff"/><circle cx="0" cy="-62" r="18.500" fill="#1fb5a0"/><path d="M-9 -53 Q-10 -73 10 -72 Q11 -53 -9 -53 Z" fill="#d9fbe9"/><path d="M-10 -51 Q-3 -61 5 -67" stroke="#1fb5a0" stroke-width="2.500" fill="none" stroke-linecap="round"/></g></g>`;
+const dimas = `${shade}<path d="M-12 -40 V-12 M12 -40 V-12" stroke="#c9302c" stroke-width="16.500"/>${shoes('#27303a')}
+  ${arm('M20 -74 L34 -52', '#f4f7f8', 36, -47, '#c98d5f')}${shirt('#fff')}<path d="M-9 -86 L0 -76 L9 -86" fill="none" stroke="#d5e4e6" stroke-width="3"/><path d="M-3 -76 h6 l2 22 l-5 6 l-5 -6 z" fill="#c9302c"/><rect x="8" y="-68" width="10" height="10" rx="2" fill="#eef3f4"/>
+  <g class="aArm k">${arm('M-20 -76 L-40 -96', '#f4f7f8', -44, -101, '#c98d5f')}</g>
+  <circle cx="-26" cy="-105" r="5.500" fill="#b97e52"/><circle cx="26" cy="-105" r="5.500" fill="#b97e52"/><circle cx="0" cy="-107" r="26.500" fill="#cf9467"/><path d="M-27 -110 q6 -2 8 -10 h38 q2 8 8 10 v-10 h-54 z" fill="#231713"/>${face('', { cheek: '#d9654a' })}
+  <path d="M-28 -117 Q-28 -141 0 -141 Q28 -141 28 -117 Z" fill="#d6312c"/><path d="M-9 -118 Q-9 -140 0 -141 Q9 -140 9 -118 Z" fill="#fff"/><path d="M-30 -117 Q0 -128 30 -117 Q26 -108 0 -111 Q-26 -108 -30 -117 Z" fill="#b7221f"/><circle cx="0" cy="-141" r="2.500" fill="#b7221f"/>`;
 
-const pin = `<g transform="translate(62 160)"><ellipse cx="0" cy="0" rx="9" ry="3" fill="#14533a" opacity=".3"/><g class="aPin"><path d="M0 -4 L-9 -22 A20 20 0 1 1 9 -22 Z" fill="#fff"/><circle cx="0" cy="-39" r="15.500" fill="#ff7a45"/><rect x="-3" y="-49" width="6" height="12" rx="3" fill="#fff"/><circle cx="0" cy="-32" r="3.200" fill="#fff"/></g></g>`;
+const kevin = `${shade}<path d="M-12 -40 V-12 M12 -40 V-12" stroke="#c9302c" stroke-width="16.500"/>${shoes('#27303a')}
+  ${arm('M-20 -74 L-34 -52', '#f4f7f8', -36, -47, '#f0c7a0')}${shirt('#fff')}<path d="M-9 -86 L0 -76 L9 -86" fill="none" stroke="#d5e4e6" stroke-width="3"/><path d="M-3 -76 h6 l2 22 l-5 6 l-5 -6 z" fill="#c9302c"/>
+  ${arm('M20 -74 L36 -54', '#f4f7f8', 38, -49, '#f0c7a0')}<path d="M27 -44 Q22 -18 27 -8 Q39 -2 52 -8 Q56 -20 49 -44 Q38 -50 27 -44 Z" fill="#2d9c5c"/><path d="M27 -44 Q38 -52 49 -44" stroke="#1f7f43" stroke-width="3" fill="none"/><path d="M34 -17 l4.500 -9 l5 9 z" fill="none" stroke="#fff" stroke-width="2.800" stroke-linejoin="round"/>
+  <circle cx="-26" cy="-105" r="5.500" fill="#e6b98d"/><circle cx="26" cy="-105" r="5.500" fill="#e6b98d"/><circle cx="0" cy="-107" r="26.500" fill="#f6d0ab"/>${face('')}
+  <path d="M-28 -106 Q-33 -138 0 -139 Q33 -138 28 -106 Q24 -110 23 -118 Q14 -114 10 -121 Q3 -113 -5 -120 Q-10 -113 -16 -119 Q-24 -114 -28 -106 Z" fill="#2b1d18"/><path d="M-14 -131 Q0 -137 12 -132" stroke="#5a443b" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+
+const buSiti = `<ellipse cx="0" cy="-1" rx="38" ry="8" fill="#14533a" opacity=".32"/><path d="M-20 -3 q0 -8 9 -8 h22 q9 0 9 8 z" fill="#7a5236"/>
+  ${arm('M-24 -86 L-41 -62', '#8cc0dc', -43, -56, '#d9a074')}<path d="M-26 -88 Q-24 -100 0 -100 Q24 -100 26 -88 L35 -10 Q0 0 -35 -10 Z" fill="#9fcde6"/><path d="M-10 -52 L-15 -8 M10 -52 L15 -8" stroke="#84b8d4" stroke-width="2.500"/>
+  <g class="aArm">${arm('M23 -88 L42 -106', '#8cc0dc', 46, -111, '#d9a074')}</g>
+  <g transform="translate(0 -20)"><circle cx="0" cy="-106" r="30" fill="#7b3fb0"/><path d="M-29 -104 Q-42 -66 -20 -54 L0 -36 L20 -54 Q42 -66 29 -104 Z" fill="#7b3fb0"/><path d="M-22 -72 Q2 -54 24 -76 M-14 -60 Q4 -50 18 -62" stroke="#63309a" stroke-width="2.500" fill="none" stroke-linecap="round"/>
+  <ellipse cx="0" cy="-104" rx="22.500" ry="21.500" fill="#dba67b"/><path d="M-21 -111 Q0 -132 21 -111" stroke="#9058c4" stroke-width="3.500" fill="none"/>
+  <path d="M-15 -103 q5 -7 10 0 M5 -103 q5 -7 10 0" stroke="#27303a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M-18 -100 l-3 2 M18 -100 l3 2 M-13 -92 q-2 3 0 6 M13 -92 q2 3 0 6" stroke="#b57f55" stroke-width="1.600" stroke-linecap="round" fill="none"/><path d="M-8 -95 q8 9 16 0 z" fill="#b5422f"/><circle cx="-16" cy="-96" r="3.800" fill="#e0785c" opacity=".55"/><circle cx="16" cy="-96" r="3.800" fill="#e0785c" opacity=".55"/></g>`;
+
+const pakYohanes = `<ellipse cx="0" cy="-1" rx="36" ry="8" fill="#14533a" opacity=".32"/><path d="M-13 -58 V-12 M13 -58 V-12" stroke="#b58553" stroke-width="19"/>${shoes('#fff')}
+  <path d="M48 -2 V-148" stroke="#a8713f" stroke-width="5" stroke-linecap="round"/><path d="M40 -20 h16 l8 19 h-32 z" fill="#f2b92f"/><path d="M42 -2 v-9 M48 -2 v-11 M54 -2 v-9" stroke="#cf8f14" stroke-width="2"/><rect x="40" y="-25" width="16" height="6" rx="2" fill="#d6312c"/>
+  <path d="M-30 -100 Q-28 -110 -14 -110 H14 Q28 -110 30 -100 L29 -54 Q0 -47 -29 -54 Z" fill="#27506e"/><path d="M-11 -110 L0 -98 L11 -110" fill="#1d3f58"/><path d="M0 -98 v14" stroke="#1d3f58" stroke-width="2.500"/>
+  ${arm('M-26 -98 L-40 -80', '#27506e', -30, -60, '#e3b48c')}<path d="M-40 -78 L-31 -62" stroke="#e3b48c" stroke-width="10" stroke-linecap="round"/>
+  ${arm('M26 -98 L41 -84', '#27506e', 48, -72, '#e3b48c')}
+  <g transform="translate(0 -22)"><circle cx="-26" cy="-105" r="5.500" fill="#d4a37a"/><circle cx="26" cy="-105" r="5.500" fill="#d4a37a"/><circle cx="0" cy="-107" r="26.500" fill="#e9bd96"/>${face('')}
+  <g fill="#fff" fill-opacity=".25" stroke="#27303a" stroke-width="2.400"><circle cx="-10.500" cy="-105" r="8.500"/><circle cx="10.500" cy="-105" r="8.500"/><path d="M-2 -106 q2 -2 4 0" fill="none"/></g>
+  <path d="M-28 -110 Q-31 -137 2 -138 Q31 -137 28 -110 Q24 -113 23 -121 Q6 -119 -10 -126 Q-20 -122 -23 -119 Q-24 -113 -28 -110 Z" fill="#1f1815"/></g>`;
+
+const orang = (id, nama, x, y, s, isi) => `<g id="${id}" class="aTap" role="button" tabindex="0" aria-label="${nama}, ketuk untuk menyapa" transform="translate(${x} ${y}) scale(${s})"><g class="aIn">${isi}</g></g>`;
 
 $('awalTanah').innerHTML = ground;
-$('awalTokoh').insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 390 270" preserveAspectRatio="xMidYMax meet">
-  <g transform="translate(195 238)" aria-hidden="true"><ellipse class="aRing" rx="92" ry="24"/><ellipse class="aRing r2" rx="92" ry="24"/><ellipse rx="56" ry="14.500" fill="#fff" opacity=".45"/></g>
-  <g aria-hidden="true">${pin}${post}</g>${kitten}
-  <g transform="translate(195 240) scale(1.22)" aria-hidden="true">${kid}</g>${chick}
-  <g id="aUhu" class="aTap" role="button" tabindex="0" aria-label="Uhu, ketuk untuk menyapa"><svg class="owl2d" x="56" y="28" width="82" height="92" viewBox="0 0 100 112">${owlInner('menyapa')}</svg></g></svg>`);
+$('awalTokoh').insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 390 290" preserveAspectRatio="xMidYMax meet">
+  <g transform="translate(195 262)" aria-hidden="true"><ellipse class="aRing" rx="130" ry="24"/><ellipse class="aRing r2" rx="130" ry="24"/></g>
+  ${orang('oSiti', 'Bu Siti', 116, 204, 1.08, buSiti)}${orang('oYohanes', 'Pak Yohanes', 262, 206, 1.1, pakYohanes)}
+  ${orang('oDimas', 'Dimas', 58, 248, 1.04, dimas)}${orang('oKevin', 'Kevin', 326, 248, 1.04, kevin)}
+  ${orang('oPemain', 'Penjaga Alam', 156, 274, 1.06, kid)}${orang('oSiswi', 'Siswi penjaga', 238, 274, 1.1, siswi)}
+  <g id="aUhu" class="aTap" role="button" tabindex="0" aria-label="Uhu, ketuk untuk menyapa"><svg class="owl2d" x="4" y="14" width="64" height="72" viewBox="0 0 100 112">${owlInner('menyapa')}</svg></g></svg>`);
 
 // Langit mengikuti jam di HP, seperti waktu sungguhan di luar rumah.
 function setSky() {
@@ -111,13 +141,20 @@ for (const el of document.querySelectorAll('.awalLembar')) el.addEventListener('
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
 // ---------- Bagian yang butuh data permainan (dipanggil go.js setelah siap) ----------
-export function initAwal({ sound, greet, profile, badges, toggleVoice }) {
+export function initAwal({ greet, profile, badges, toggleVoice }) {
   const tap = (id, fn) => {
     const el = $(id), run = () => { el.classList.remove('hop'); void el.getBoundingClientRect(); el.classList.add('hop'); fn(); };
     el.addEventListener('click', run);
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); run(); } });
   };
-  tap('aKucing', () => sound() && play('meow')); tap('aAyam', () => sound() && play('chirp')); tap('aUhu', greet);
+  tap('aUhu', () => greet('Halo, aku Uhu! Ketuk Mulai jelajah, lalu kita jaga alam bersama.'));
+  const anak = CHAR['4c'].voice;
+  tap('oPemain', () => greet('Aku siap menjaga alam. Kamu ikut, kan?', anak));
+  tap('oSiswi', () => greet('Bibit ini mau kutanam. Yuk, rawat bersama!', anak));
+  tap('oDimas', () => greet('Hai, aku Dimas! Ayo jelajahi halaman sekolah.', anak));
+  tap('oKevin', () => greet('Aku Kevin. Kita pungut sampah bareng, yuk!', anak));
+  tap('oSiti', () => greet('Assalamualaikum, Nak. Hati-hati di jalan, ya.', CHAR['4a'].voice));
+  tap('oYohanes', () => greet('Selamat datang! Ayo kerja bakti bersama.', CHAR['4b'].voice));
   $('awalProfil').onclick = profile; $('btnLencana').onclick = badges; $('btnSuara').onclick = toggleVoice;
   for (const id of ['awalProfil', 'btnLencana', 'btnSuara']) $(id).disabled = false;
 }

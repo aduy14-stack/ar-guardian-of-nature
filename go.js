@@ -1269,12 +1269,11 @@ function refreshAwal() {
   const L = PG.levelInfo(save.xp);
   updateAwal({ lv: L.lv, frac: L.frac, title: PG.levelTitle(L.lv), voice: save.voice, avatar: document.querySelector('#avatar .kid').outerHTML });
 }
-function sapaAwal() {
-  const t = 'Halo, aku Uhu! Ketuk Mulai jelajah, lalu kita jaga alam bersama.';
-  $('awalSapa').textContent = t; $('awalSapa').classList.remove('hidden'); speak(t);
+function sapaAwal(t, suara = null) {
+  $('awalSapa').textContent = t; $('awalSapa').classList.remove('hidden'); speak([[t, suara]]);
   clearTimeout(sapaT); sapaT = setTimeout(() => $('awalSapa').classList.add('hidden'), 5000);
 }
-initAwal({ sound: () => save.voice, greet: sapaAwal, profile: showProfile, badges: showBadges, toggleVoice });
+initAwal({ greet: sapaAwal, profile: showProfile, badges: showBadges, toggleVoice });
 updateVoiceBtn();
 
 

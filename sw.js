@@ -1,5 +1,5 @@
 // Simpan file agar bisa dibuka lagi tanpa internet (jaringan dulu, cache cadangan).
-const CACHE = 'agn-jelajah-v12';
+const CACHE = 'agn-jelajah-v13';
 const FILES = ['./', 'index.html', 'style.css', 'awal.css', 'awal.js', 'fonts/lilita-one.woff2', 'go.js', 'progres.js', 'levels.js', 'dalil.js', 'world3d.js', 'models3d.js', 'owl2d.js', 'sfx.js', 'characters.js', 'lib/three.module.js', 'lib/three.core.js', 'lib/addons/loaders/GLTFLoader.js', 'lib/addons/utils/BufferGeometryUtils.js', 'lib/addons/utils/SkeletonUtils.js', 'models/busiti.glb', 'models/props/metal_trash_can.glb', 'models/props/barrel_01.glb', 'models/props/trashbag.glb', 'models/props/can_rusted.glb', 'models/plants/bibit.glb', 'models/plants/pohon.glb', 'models/plants/bunga.glb', 'models/plants/lahan.glb', 'models/props/papan_kapur.glb', 'models/props/botol_sungai.glb', 'models/items/gelas_kopi.glb', 'models/items/daun_kering.glb', 'models/items/botol_penyok.glb', 'models/chars/pak_yohanes.glb', 'models/animals/kucing.glb', 'models/animals/burung_pipit.glb', 'models/animals/ayam.glb', 'models/animals/koi.glb', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 // Hapus cache versi lama (termasuk versi AR lantai) agar tidak tampil lagi.
