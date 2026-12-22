@@ -87,18 +87,20 @@
 
 
 <div id="start" class="page">
-  <div class="awalLatar" aria-hidden="true"><div class="awalBintang"></div><div class="awalMatahari"></div><div class="awan a"></div><div class="awan b"></div><div id="awalTanah"></div></div>
+  <div class="awalLatar"><div id="awalArt"><img src="gambar/menu_awal.webp" alt="" width="720" height="1710" fetchpriority="high"></div><div class="awalTirai" aria-hidden="true"></div>
+    <div class="awalDaun" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
   <div id="awalLayar">
     <button id="awalProfil" disabled aria-label="Profil penjaga">
-      <span id="awalFoto"></span>
+      <img id="awalFoto" src="gambar/foto_penjaga.webp" alt="" width="46" height="46">
       <span><b id="awalLv">Level 1</b><span id="awalGelar">Penjaga Pemula</span><span class="awalXpBar"><i id="awalXp"></i></span></span>
     </button>
-    <h1 aria-label="AR Guardian of Nature"><svg viewBox="0 0 380 158" aria-hidden="true"><g transform="rotate(-3 190 80)">
-      <g fill="#0c4a4a" stroke="#0c4a4a" stroke-width="19" transform="translate(0 6)"><text x="68" y="40" font-size="40">AR</text><text x="190" y="96" font-size="78">Guardian</text><text x="214" y="143" font-size="46">of Nature</text></g>
-      <g stroke="#0f6b5c" stroke-width="13"><text x="68" y="40" font-size="40" fill="#fff">AR</text><text x="190" y="96" font-size="78" fill="#fff">Guardian</text><text x="214" y="143" font-size="46" fill="#ffd23f">of Nature</text></g>
-      <g transform="translate(316 20)"><path d="M-14 16 Q-20 -18 26 -20 Q26 20 -14 16 Z" fill="#7be06f" stroke="#0c4a4a" stroke-width="5" stroke-linejoin="round"/><path d="M-18 22 Q-4 2 14 -9" stroke="#0c4a4a" stroke-width="4" fill="none" stroke-linecap="round"/></g>
+    <h1 aria-label="AR Guardian of Nature"><svg viewBox="0 0 380 158" aria-hidden="true"><defs><linearGradient id="lP" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#fff"/><stop offset="1" stop-color="#ffe9b8"/></linearGradient><linearGradient id="lK" x1="0" y1="0" x2="0" y2="1"><stop offset=".3" stop-color="#ffe873"/><stop offset="1" stop-color="#ff9d1c"/></linearGradient><linearGradient id="lD" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c6f56e"/><stop offset="1" stop-color="#2f9e52"/></linearGradient></defs><g transform="rotate(-3 190 80)">
+      <g fill="#08332b" stroke="#08332b" stroke-width="19" transform="translate(0 6)"><text x="68" y="40" font-size="40">AR</text><text x="190" y="96" font-size="78">Guardian</text><text x="214" y="143" font-size="46">of Nature</text></g>
+      <g stroke="#125843" stroke-width="13"><text x="68" y="40" font-size="40" fill="url(#lP)">AR</text><text x="190" y="96" font-size="78" fill="url(#lP)">Guardian</text><text x="214" y="143" font-size="46" fill="url(#lK)">of Nature</text></g>
+      <g transform="translate(316 20)"><path d="M-14 16 Q-20 -18 26 -20 Q26 20 -14 16 Z" fill="url(#lD)" stroke="#08332b" stroke-width="5" stroke-linejoin="round"/><path d="M-18 22 Q-4 2 14 -9" stroke="#08332b" stroke-width="4" fill="none" stroke-linecap="round"/></g>
     </g></svg></h1>
-    <div id="awalTokoh"><div id="awalSapa" class="hidden" role="status"></div></div>
+    <div id="awalSapa" class="hidden" role="status"></div>
+    <div class="awalJarak"></div>
     <div class="awalBawah">
       <button id="btnMulai">Mulai jelajah</button>
       <div class="awalMenu">
@@ -136,6 +138,7 @@
       <li><span>⭐</span><div><b>Naik level</b>Kumpulkan XP untuk membuka bab baru.</div></li>
       <li><span>🌿</span><div><b>Pos Hijau</b>Isi kantong untuk memungut sampah.</div></li>
     </ul>
+    <p class="note">Ilustrasi menu: dibuat dengan AI lewat elevenlabs.io</p>
   </div></div>
 </div>
 

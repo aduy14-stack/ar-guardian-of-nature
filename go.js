@@ -691,7 +691,7 @@ function showMenu() {
     <div class="box aman">🛡️ Main bersama orang dewasa, berhenti sebelum melihat layar, tetap di dalam lingkaran kuning, jauhi jalan raya, kolam, dan tangga.</div>
     <p style="font-size:13px">📖 Kutipan ayat dan hadis sebaiknya diperiksa guru PAI sebelum dipakai di kelas.</p>
     <details style="font-size:12px;margin:6px 0"><summary>🎨 Kredit model 3D</summary>
-      <p>Bu Siti: dibuat dengan Meshy AI.<br>Tong sampah (GurJas Studios), drum (Jorge Camacho), kantong sampah (Benny Weimer), kaleng (Rahul Chaudhary): Poly Haven, lisensi CC0.<br>Dari Sketchfab, lisensi CC BY 4.0 (creativecommons.org/licenses/by/4.0), sudah dirampingkan dan diubah ukurannya: Pak Yohanes = "Casual Man -RIGGED-" oleh NABEEL619; kucing = "An Animated Cat" oleh Evil_Katz; burung = "Sparrow" oleh Chenchanchong; ayam = "Realistic Brown Chicken Hen" oleh 3Dima (Hdjusj); ikan = "Koi Fish" oleh SDPM Esare; bibit = "Redbud Tree Seedling" oleh ryannsoup; pohon = "Linden tree" oleh Georgeous; bunga = "Spring Lungwort flowering plants" oleh hkhalif; lahan = "Empty garden" oleh Vadim_Ti; papan = "Chalkboard menu stand" oleh sdonyxz; botol di sungai = "Plastic Water Bottle" oleh RoutineStudio; gelas = "Coffee Shop Cup" oleh David Zerba; daun = "Autumn Leaves" oleh Duznot; botol penyok = "Crushed Plastic Bottle" oleh viraj chavan.<br>Uhu: maskot 2D digambar ulang dengan gaya maskot Si Dagu (aplikasi SIDAGU milik pemilik proyek).<br>Bunyi hewan & emosi: dibuat sendiri dengan Web Audio (sintetis), tanpa rekaman pihak ketiga. Suara bicara: suara bawaan HP (speechSynthesis).<br>Model lain dibuat dengan kode.</p></details>
+      <p>Bu Siti: dibuat dengan Meshy AI.<br>Tong sampah (GurJas Studios), drum (Jorge Camacho), kantong sampah (Benny Weimer), kaleng (Rahul Chaudhary): Poly Haven, lisensi CC0.<br>Dari Sketchfab, lisensi CC BY 4.0 (creativecommons.org/licenses/by/4.0), sudah dirampingkan dan diubah ukurannya: Pak Yohanes = "Casual Man -RIGGED-" oleh NABEEL619; kucing = "An Animated Cat" oleh Evil_Katz; burung = "Sparrow" oleh Chenchanchong; ayam = "Realistic Brown Chicken Hen" oleh 3Dima (Hdjusj); ikan = "Koi Fish" oleh SDPM Esare; bibit = "Redbud Tree Seedling" oleh ryannsoup; pohon = "Linden tree" oleh Georgeous; bunga = "Spring Lungwort flowering plants" oleh hkhalif; lahan = "Empty garden" oleh Vadim_Ti; papan = "Chalkboard menu stand" oleh sdonyxz; botol di sungai = "Plastic Water Bottle" oleh RoutineStudio; gelas = "Coffee Shop Cup" oleh David Zerba; daun = "Autumn Leaves" oleh Duznot; botol penyok = "Crushed Plastic Bottle" oleh viraj chavan.<br>Uhu: maskot 2D digambar ulang dengan gaya maskot Si Dagu (aplikasi SIDAGU milik pemilik proyek).<br>Bunyi hewan & emosi: dibuat sendiri dengan Web Audio (sintetis), tanpa rekaman pihak ketiga. Suara bicara: suara bawaan HP (speechSynthesis).<br>Ilustrasi menu awal: dibuat dengan AI lewat ElevenLabs (elevenlabs.io).<br>Model lain dibuat dengan kode.</p></details>
     <button class="btn utama" id="m1">Lanjut main</button>
     <button class="btn kedua" id="m2">Pindahkan area bermain ke sini</button>
     <button class="btn kedua" id="m3">Ke layar awal</button>
@@ -1267,13 +1267,13 @@ $('btnVoice').onclick = toggleVoice;
 // ---------- Menu awal (tampilan di awal.js) ----------
 function refreshAwal() {
   const L = PG.levelInfo(save.xp);
-  updateAwal({ lv: L.lv, frac: L.frac, title: PG.levelTitle(L.lv), voice: save.voice, avatar: document.querySelector('#avatar .kid').outerHTML });
+  updateAwal({ lv: L.lv, frac: L.frac, title: PG.levelTitle(L.lv), voice: save.voice });
 }
-function sapaAwal(t, suara = null) {
-  $('awalSapa').textContent = t; $('awalSapa').classList.remove('hidden'); speak([[t, suara]]);
+function sapaAwal(t, suara = null, ucapkan = true) {
+  $('awalSapa').textContent = t; $('awalSapa').classList.remove('hidden'); if (ucapkan) speak([[t, suara]]); else stopSpeak();
   clearTimeout(sapaT); sapaT = setTimeout(() => $('awalSapa').classList.add('hidden'), 5000);
 }
-initAwal({ greet: sapaAwal, profile: showProfile, badges: showBadges, toggleVoice });
+initAwal({ sound: () => save.voice, greet: sapaAwal, profile: showProfile, badges: showBadges, toggleVoice });
 updateVoiceBtn();
 
 
