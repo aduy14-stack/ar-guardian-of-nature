@@ -159,9 +159,15 @@ function onFix(pos) {
   S.tooFast = S.fastCount >= 2;
   $('gpsInfo').textContent = accuracy > 25 ? `📡 GPS lemah (±${Math.round(accuracy)} m) – cari tempat terbuka` : `📍 GPS baik (±${Math.round(accuracy)} m)`;
 }
-const reach = () => S.mode === 'demo' ? 3.5 : Math.max(8, Math.min(S.acc || 8, 15));
+// SATU jarak ketuk untuk semua objek (misi, sampah, Pos Hijau). GPS lemah diberi sedikit kelonggaran.
+const reach = () => S.mode === 'demo' ? 3 : Math.max(5, Math.min(S.acc || 5, 8));
+const distTo = (o) => Math.hypot(o.x - S.P.x, o.y - S.P.y);
+const isNear = (o) => distTo(o) <= reach();
+// Meter yang masih harus ditempuh sampai objek bisa diketuk
+const stepsLeft = (o) => Math.max(1, Math.ceil(distTo(o) - reach()));
+const tooFar = (name, o) => toast(`${name} belum bisa diketuk. Mendekat ${stepsLeft(o)} m lagi.`);
 // Ikon baru terlihat bila pemain sudah dekat (tanpa petunjuk arah)
-const revealR = () => S.mode === 'demo' ? 7 : reach() + 5;
+const revealR = () => S.mode === 'demo' ? 7 : Math.max(8, Math.min(S.acc || 8, 15)) + 5;
 
 // ---------- Titik misi & sampah ----------
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -645,33 +651,83 @@ function showMainMenu() {
   $('mmP').onclick = showProfile; $('mmB').onclick = showBadges; $('mmT').onclick = showBag; $('mmS').onclick = showMenu;
   $('ok').onclick = closePanel;
 }
-// Pos Hijau: ketuk/usap piringan untuk memutar → kantong + XP, lalu mengisi ulang
+// Pos Hijau: putar piringan dengan jari (atau ketuk) → kantong + XP, lalu mengisi ulang.
+// Piringan selalu bisa diputar; hadiah hanya diberikan bila pos sudah terisi.
 function openStation(st) {
-  const used = stationUsed(st);
-  const left = Math.ceil((PG.STATION_COOLDOWN - (Date.now() - (st.used || 0))) / 1000);
   showPanel(`<h2>🌿 Pos Hijau</h2>
-    <div class="stDisc ${used ? 'used' : ''}" id="disc">🌿</div>
-    <div class="calmMsg" id="stMsg">${used ? `Sedang mengisi ulang… ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Usap atau ketuk piringan untuk memutar!'}</div>
-    <p style="text-align:center;font-size:14px">Pos Hijau memberi kantong untuk memungut sampah. Setelah diputar, pos perlu ${Math.round(PG.STATION_COOLDOWN / 60000 * 10) / 10} menit untuk terisi lagi.</p>
+    <button class="stDisc" id="disc" aria-label="Putar piringan Pos Hijau"><span class="stFace" id="stFace"><i>🌿</i><i>🍃</i><i>🌿</i><i>🍃</i><i>🌿</i><i>🍃</i></span><span class="stHub">🛍️</span></button>
+    <div class="calmMsg" id="stMsg" aria-live="polite"></div>
+    <p style="text-align:center;font-size:14px">Pos Hijau memberi kantong untuk memungut sampah. Setelah diputar, pos perlu ${(PG.STATION_COOLDOWN / 60000).toLocaleString('id-ID')} menit untuk terisi lagi.</p>
     <button class="closeX" id="ok" aria-label="Tutup">✕</button>`);
   $('ok').onclick = closePanel;
-  if (used) return;
-  const disc = $('disc');
-  const spin = () => {
-    if (stationUsed(st)) return;
-    st.used = Date.now(); save.visits++; persist();
-    disc.classList.add('spin');
-    if (navigator.vibrate) navigator.vibrate(30);
-    setTimeout(() => {
-      disc.classList.add('used');
-      const got = addBags(PG.BAG_STATION, { x: W / 2, y: H * 0.45 });
-      $('stMsg').textContent = got ? `+${got} kantong!` : 'Tasmu sudah penuh.';
-      const tips = ['Membuang sampah pada tempatnya adalah bagian dari iman yang menjaga kebersihan.', 'Pisahkan sampah organik dan anorganik ya!', 'Jangan lupa cuci tangan setelah memungut sampah.'];
-      owlSay(tips[save.visits % tips.length], 5000, false);
-      gainXP(PG.XP.station, { x: W / 2, y: H * 0.38 }, '🌿');
-    }, 1300);
+  const disc = $('disc'), face = $('stFace'), msg = $('stMsg');
+  const isOpen = () => S.modal && disc.isConnected;
+  let ang = 0, vel = 0, turned = 0, grab = null, last = 0, raf = 0, holdMsg = 0;
+
+  const status = () => {
+    const used = stationUsed(st);
+    disc.classList.toggle('used', used);
+    if (Date.now() < holdMsg) return;
+    const left = Math.ceil((PG.STATION_COOLDOWN - (Date.now() - st.used)) / 1000);
+    const text = used ? `Terisi lagi dalam ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Putar piringan dengan jarimu!';
+    if (msg.textContent !== text) msg.textContent = text;
   };
-  disc.addEventListener('pointerdown', spin);
+  const reward = () => {
+    st.used = Date.now(); save.visits++; persist();
+    const got = addBags(PG.BAG_STATION, { x: W / 2, y: H * 0.45 });
+    msg.textContent = got ? `+${got} kantong!` : 'Tasmu sudah penuh.';
+    holdMsg = Date.now() + 2500;
+    disc.classList.add('used');
+    if (navigator.vibrate) navigator.vibrate([30, 40, 60]);
+    const tips = ['Membuang sampah pada tempatnya adalah bagian dari iman yang menjaga kebersihan.', 'Pisahkan sampah organik dan anorganik ya!', 'Jangan lupa cuci tangan setelah memungut sampah.'];
+    owlSay(tips[save.visits % tips.length], 5000, false);
+    gainXP(PG.XP.station, { x: W / 2, y: H * 0.38 }, '🌿');
+  };
+  const turn = (deg) => {
+    ang += deg; turned += Math.abs(deg);
+    face.style.transform = `rotate(${ang}deg)`;
+    if (turned >= 360 && !stationUsed(st)) reward();
+  };
+  // Piringan terus berputar setelah dilepas, lalu melambat
+  const coast = (t) => {
+    raf = 0;
+    if (!isOpen() || grab) return;
+    const dt = Math.min((t - last) / 1000, 0.05); last = t;
+    turn(vel * dt);
+    vel *= Math.exp(-1.3 * dt);
+    if (Math.abs(vel) > 12) raf = requestAnimationFrame(coast);
+  };
+  const fling = (v) => { vel = v; last = performance.now(); if (!raf) raf = requestAnimationFrame(coast); };
+  const angleAt = (e) => {
+    const b = disc.getBoundingClientRect();
+    return Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2) * 180 / Math.PI;
+  };
+  disc.addEventListener('pointerdown', (e) => {
+    if (grab) return;
+    disc.setPointerCapture(e.pointerId);
+    turned = 0; vel = 0;
+    grab = { id: e.pointerId, a: angleAt(e), t: e.timeStamp, sum: 0, v: 0 };
+  });
+  disc.addEventListener('pointermove', (e) => {
+    if (!grab || e.pointerId !== grab.id) return;
+    const a = angleAt(e), d = wrap((a - grab.a) * Math.PI / 180) * 180 / Math.PI, dt = Math.max(e.timeStamp - grab.t, 1) / 1000;
+    grab.a = a; grab.t = e.timeStamp; grab.sum += d;
+    grab.v = grab.v * 0.6 + d / dt * 0.4;
+    turn(d);
+  });
+  // Ketukan atau usapan pendek tetap memutar piringan sampai penuh
+  const release = (e) => {
+    if (!grab || e.pointerId !== grab.id) return;
+    const g = grab; grab = null;
+    const dir = Math.sign(Math.abs(g.sum) > 4 ? g.sum : 1);
+    fling(dir * Math.max(800, Math.min(Math.abs(g.v), 1600)));
+  };
+  disc.addEventListener('pointerup', release);
+  disc.addEventListener('pointercancel', release);
+  disc.addEventListener('click', (e) => { if (e.detail === 0) { turned = 0; fling(800); } }); // papan ketik / pembaca layar
+
+  status();
+  const timer = setInterval(() => { if (isOpen()) status(); else clearInterval(timer); }, 250);
 }
 function showNearbyInfo() {
   if (!chapterOpen()) { showLocked(); return; }
@@ -815,7 +871,7 @@ function draw(t) {
         continue;
       }
       if (!isRevealed(m)) continue;
-      const near = Math.hypot(m.x - S.P.x, m.y - S.P.y) <= reach();
+      const near = isNear(m);
       const pr = 26 + (Math.sin(t / 300) + 1) * 6;
       ctx.strokeStyle = near ? 'rgba(255,215,0,.9)' : 'rgba(255,255,255,.7)'; ctx.lineWidth = near ? 5 : 3;
       ctx.beginPath(); ctx.arc(sx, sy, pr, 0, 7); ctx.stroke();
@@ -869,9 +925,8 @@ canvas.addEventListener('pointerdown', (e) => {
   for (const st of save.stations || []) {
     const s2 = toScreen(v, st);
     if (Math.hypot(s2.sx - e.clientX, s2.sy + 10 - e.clientY) < 30) {
-      const d = Math.hypot(st.x - S.P.x, st.y - S.P.y);
-      if (d <= reach() + 2) { openStation(st); return; }
-      toast(`Pos Hijau masih ${Math.round(d)} m lagi.`);
+      if (isNear(st)) { openStation(st); return; }
+      tooFar('Pos Hijau', st);
       if (S.mode === 'demo') S.target = { x: st.x, y: st.y };
       return;
     }
@@ -882,9 +937,8 @@ canvas.addEventListener('pointerdown', (e) => {
       const s = toScreen(v, m);
       if (Math.hypot(s.sx - e.clientX, s.sy - e.clientY) < 34 && (save.done[m.id] || isRevealed(m))) {
         if (save.done[m.id]) { toast('Misi ini sudah selesai ✅'); return; }
-        const d = Math.hypot(m.x - S.P.x, m.y - S.P.y);
-        if (d <= reach()) { if (S.tooFast) { toast('Berhenti dulu, baru buka misi.'); return; } openEncounter(m); return; }
-        toast(`Masih ${Math.round(d)} m lagi. ${S.mode === 'gps' ? 'Berjalanlah pelan ke sana.' : 'Guardian berjalan ke sana…'}`);
+        if (isNear(m)) { if (S.tooFast) { toast('Berhenti dulu, baru buka misi.'); return; } openEncounter(m); return; }
+        toast(`Mendekat ${stepsLeft(m)} m lagi. ${S.mode === 'gps' ? 'Berjalanlah pelan ke sana.' : 'Guardian berjalan ke sana…'}`);
         if (S.mode === 'demo') S.target = { x: m.x, y: m.y };
         return;
       }
@@ -948,11 +1002,11 @@ function update(dt, t) {
   if (!out) updateReveal(t);
   if (!S._tick || t - S._tick > 1000) { S._tick = t; updateItems(); maybeSpawnMission(); updateNearby(); }
 
-  // Pungut sampah otomatis (butuh kantong)
+  // Pungut sampah otomatis hanya bila hampir terinjak, supaya siswa sempat mengetuknya (butuh kantong)
   if (!out && !S.modal) {
     for (const it of S.items) {
       if (it.taken) continue;
-      if (Math.hypot(it.x - S.P.x, it.y - S.P.y) <= reach() * 0.8) collectItem(it, true);
+      if (distTo(it) <= reach() * 0.3) collectItem(it, true);
     }
   }
 }
@@ -1021,19 +1075,16 @@ canvas.addEventListener('pointerup', (e) => {
   if (!drag || S.view !== 'ar') { drag = null; return; }
   const d = drag; drag = null;
   if (d.moved) return;
-  const hit = S.objs.slice().reverse().find(o => Math.hypot(o.x - e.clientX, o.y - e.clientY) < o.r);
+  // Bila beberapa objek bertumpuk di layar, dahulukan yang sudah bisa dijangkau
+  const hits = S.objs.slice().reverse().filter(o => Math.hypot(o.x - e.clientX, o.y - e.clientY) < o.r);
+  const hit = hits.find(o => isNear(o.ref)) || hits[0];
   if (!hit) return;
-  const dist = Math.hypot(hit.ref.x - S.P.x, hit.ref.y - S.P.y);
-  if (hit.type === 'station') {
-    if (dist <= reach() + 2) openStation(hit.ref); else toast(`Pos Hijau masih ${Math.round(dist)} m lagi.`);
+  if (!isNear(hit.ref)) {
+    tooFar(hit.type === 'station' ? 'Pos Hijau' : hit.type === 'item' ? ITEMS[hit.ref.k].name : challengeById(hit.ref.id).name, hit.ref);
     return;
   }
-  if (hit.type === 'item') {
-    if (dist <= reach() * 1.6) collectItem(hit.ref);
-    else toast(`${ITEMS[hit.ref.k].name} masih ${Math.round(dist)} m lagi.`);
-    return;
-  }
-  if (dist > reach()) { toast(`Masih ${Math.round(dist)} m lagi. Berjalanlah pelan ke sana.`); return; }
+  if (hit.type === 'station') { openStation(hit.ref); return; }
+  if (hit.type === 'item') { collectItem(hit.ref); return; }
   if (S.out) return;
   if (S.mode === 'gps' && S.speed > 1.2) { toast('Berhenti dulu, baru buka misi.'); return; }
   openEncounter(hit.ref);
@@ -1107,7 +1158,7 @@ function drawAR(t) {
     const base = Math.max(isM ? 56 : 34, Math.min(isM ? 130 : 80, (isM ? 240 : 140) / (1 + dd * 0.22)));
     const size = base * pop;
     if (size < 2) continue;
-    const near = o.d <= (isM ? reach() : reach() * 1.6);
+    const near = isNear(o.ref);
     // cahaya
     const glowR = size * (0.9 + Math.sin(t / 250) * 0.08);
     const gl = ctx.createRadialGradient(x, y, size * 0.1, x, y, glowR);
@@ -1135,7 +1186,7 @@ function drawAR(t) {
       ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(bx, by, Math.max(10, size * 0.13), 0, 7); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.max(13, size * 0.16)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!', bx, by + 1);
     }
-    const label = near ? (isM ? 'Ketuk aku!' : 'Ketuk untuk pungut') : (isM ? `${challengeById(o.ref.id).name} · ${Math.round(o.d)} m` : `${Math.round(o.d)} m`);
+    const label = near ? (isM ? 'Ketuk aku!' : 'Ketuk untuk pungut') : (isM ? `${challengeById(o.ref.id).name} · ${stepsLeft(o.ref)} m lagi` : `${stepsLeft(o.ref)} m lagi`);
     ctx.font = `bold ${isM ? 14 : 12}px system-ui`;
     const tw = ctx.measureText(label).width + 16;
     ctx.globalAlpha = pop > 0.9 ? 1 : 0;
@@ -1284,13 +1335,13 @@ function drawAR3D(t) {
   const list = [];
   if (sp && S.hasFix) {
     for (const m of sp.missions) if (!save.done[m.id] && isRevealed(m))
-      list.push({ key: objKey(m), kind: 'mission', ref: m, near: Math.hypot(m.x - S.P.x, m.y - S.P.y) <= reach() });
+      list.push({ key: objKey(m), kind: 'mission', ref: m, near: isNear(m) });
     for (const it of S.items) if (!it.taken && isRevealed(it))
-      list.push({ key: objKey(it), kind: 'item', ref: it, near: Math.hypot(it.x - S.P.x, it.y - S.P.y) <= reach() * 1.6 });
+      list.push({ key: objKey(it), kind: 'item', ref: it, near: isNear(it) });
   }
   if (S.hasFix) (save.stations || []).forEach((st, i) => {
     const d = Math.hypot(st.x - S.P.x, st.y - S.P.y);
-    if (d < R() * 2.2) list.push({ key: 'st' + i, kind: 'station', ref: st, near: d <= reach() + 2, used: stationUsed(st) });
+    if (d < R() * 2.2) list.push({ key: 'st' + i, kind: 'station', ref: st, near: isNear(st), used: stationUsed(st) });
   });
   if (!S.modal || !S.w3drawn) { S.w3 = W3.render(t, S.P, S.yaw, S.pitch, HFOV, list); S.w3drawn = true; }
   S.objs = [];
@@ -1301,11 +1352,10 @@ function drawAR3D(t) {
   for (const o of (S.w3 || []).slice().sort((a, b) => a.y - b.y)) {
     if (!o.vis) continue;
     const isM = o.kind === 'mission', isS = o.kind === 'station';
-    const d = Math.hypot(o.ref.x - S.P.x, o.ref.y - S.P.y);
-    const near = d <= (isM ? reach() : isS ? reach() + 2 : reach() * 1.6);
+    const near = isNear(o.ref);
     if (o.pop > 0.9) {
-      const label = isS ? (stationUsed(o.ref) ? 'Pos Hijau · mengisi ulang' : near ? 'Pos Hijau · ketuk!' : `Pos Hijau · ${Math.round(d)} m`)
-        : near ? (isM ? 'Ketuk aku!' : 'Ketuk untuk pungut') : (isM ? `${challengeById(o.ref.id).name} · ${Math.round(d)} m` : `${Math.round(d)} m`);
+      const label = isS ? (near ? (stationUsed(o.ref) ? 'Pos Hijau · mengisi ulang' : 'Pos Hijau · ketuk!') : `Pos Hijau · ${stepsLeft(o.ref)} m lagi`)
+        : near ? (isM ? 'Ketuk aku!' : 'Ketuk untuk pungut') : (isM ? `${challengeById(o.ref.id).name} · ${stepsLeft(o.ref)} m lagi` : `${stepsLeft(o.ref)} m lagi`);
       ctx.font = `bold ${isM ? 14 : 12}px system-ui`;
       const tw = ctx.measureText(label).width + 16, ly = Math.min(H - 150, o.base + 8);
       const lx = Math.max(tw / 2 + 6, Math.min(W - tw / 2 - 6, o.x));
